@@ -14,6 +14,7 @@ import {
   scanLimitFor,
 } from '../services/receipt-extract.service';
 import logger from '../utils/logger';
+import { StoredReceipt } from '../models/stored-receipt.model';
 
 const router = Router();
 
@@ -108,5 +109,137 @@ router.get('/usage', async (req: Request, res: Response) => {
     'Receipt usage'
   );
 });
+
+// ---- Receipts kept with their transaction, so they follow the person to any
+// device. Private to the account; the picture itself is never logged. ----
+
+const KEY_RE = /^[A-Za-z0-9_-]{4,80}$/;
+const DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+const storedSchema = z.object({
+  merchant: z.string().max(120).optional(),
+  total: z.number().finite().optional(),
+  currency: z.string().max(8).optional(),
+  items: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(120),
+        amount: z.number().finite(),
+      })
+    )
+    .max(80),
+  source: z.enum(['offline', 'online']),
+  reviewed: z.boolean().optional(),
+  scannedAt: z.string().datetime(),
+  thumb: z.string().regex(DATA_URL_RE, 'Invalid thumbnail').max(150_000),
+  image: z.string().regex(DATA_URL_RE, 'Invalid image').max(700_000).optional(),
+});
+
+const storedWriteLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 60,
+  message: 'Too many receipt updates, please wait a moment',
+});
+
+const keyOf = (req: Request): string | null => {
+  const key = String(req.params.key ?? '');
+  return KEY_RE.test(key) ? key : null;
+};
+
+const toDto = (doc: {
+  key: string;
+  merchant?: string;
+  total?: number;
+  currency?: string;
+  items: Array<{ name: string; amount: number }>;
+  source: string;
+  reviewed?: boolean;
+  scannedAt: Date;
+  thumb: string;
+  image?: string;
+  updatedAt?: Date;
+}) => ({
+  key: doc.key,
+  merchant: doc.merchant,
+  total: doc.total,
+  currency: doc.currency,
+  items: doc.items,
+  source: doc.source,
+  reviewed: !!doc.reviewed,
+  scannedAt: doc.scannedAt,
+  thumb: doc.thumb,
+  image: doc.image,
+  updatedAt: doc.updatedAt,
+});
+
+// GET /v1/receipts/stored?since=ISO -> receipts without the large picture
+router.get('/stored', async (req: Request, res: Response) => {
+  const userId = (req as AuthenticatedRequest).user_id as string;
+  const since = req.query.since ? new Date(String(req.query.since)) : null;
+  const filter: Record<string, unknown> = { user: userId };
+  if (since && !Number.isNaN(since.getTime())) {
+    filter.updatedAt = { $gt: since };
+  }
+  const docs = await StoredReceipt.find(filter)
+    .select('-image')
+    .sort({ updatedAt: 1 })
+    .limit(500)
+    .lean();
+  return sendSuccess(res, docs.map(toDto), 'Receipts');
+});
+
+// GET /v1/receipts/stored/:key -> one receipt with its larger picture
+router.get('/stored/:key', async (req: Request, res: Response) => {
+  const userId = (req as AuthenticatedRequest).user_id as string;
+  const key = keyOf(req);
+  if (!key) return sendError(res, 'Invalid receipt key', 400, 'INVALID_KEY');
+  const doc = await StoredReceipt.findOne({ user: userId, key }).lean();
+  if (!doc) return sendError(res, 'Receipt not found', 404, 'NOT_FOUND');
+  return sendSuccess(res, toDto(doc), 'Receipt');
+});
+
+// PUT /v1/receipts/stored/:key -> create or replace
+router.put(
+  '/stored/:key',
+  storedWriteLimiter,
+  validateRequestWithZod(storedSchema),
+  async (req: Request, res: Response) => {
+    const userId = (req as AuthenticatedRequest).user_id as string;
+    const key = keyOf(req);
+    if (!key) return sendError(res, 'Invalid receipt key', 400, 'INVALID_KEY');
+    const body = req.body as z.infer<typeof storedSchema>;
+    const doc = await StoredReceipt.findOneAndUpdate(
+      { user: userId, key },
+      {
+        $set: {
+          merchant: body.merchant,
+          total: body.total,
+          currency: body.currency,
+          items: body.items,
+          source: body.source,
+          reviewed: !!body.reviewed,
+          scannedAt: new Date(body.scannedAt),
+          thumb: body.thumb,
+          ...(body.image ? { image: body.image } : {}),
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+    return sendSuccess(res, { key, updatedAt: doc?.updatedAt }, 'Receipt saved');
+  }
+);
+
+// DELETE /v1/receipts/stored/:key
+router.delete(
+  '/stored/:key',
+  storedWriteLimiter,
+  async (req: Request, res: Response) => {
+    const userId = (req as AuthenticatedRequest).user_id as string;
+    const key = keyOf(req);
+    if (!key) return sendError(res, 'Invalid receipt key', 400, 'INVALID_KEY');
+    await StoredReceipt.deleteOne({ user: userId, key });
+    return sendSuccess(res, { key }, 'Receipt removed');
+  }
+);
 
 export default router;

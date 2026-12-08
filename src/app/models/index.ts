@@ -15,4 +15,5 @@ export * from './google-oauth-exchange.model';
 export * from './notification-preference.model';
 export * from './analytics-report-schedule.model';
 export * from './receipt-scan-usage.model';
+export * from './stored-receipt.model';
 export * from './asset.model';

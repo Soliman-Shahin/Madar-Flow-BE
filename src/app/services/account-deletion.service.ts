@@ -12,6 +12,7 @@ import {
   Expense,
   GoogleOAuthExchange,
   NotificationPreference,
+  StoredReceipt,
   Subscription,
   SyncConflict,
   SyncMetadata,
@@ -201,6 +202,7 @@ export class AccountDeletionService {
       await Promise.all([
         Expense.deleteMany({ user: userId }),
         Category.deleteMany({ user: userId }),
+        StoredReceipt.deleteMany({ user: userId }),
         Subscription.deleteMany({ user: userId }),
         SyncOperation.deleteMany({ user: userId }),
         ConflictResolution.deleteMany({ user: userId }),
