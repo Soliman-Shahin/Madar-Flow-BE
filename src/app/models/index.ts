@@ -17,3 +17,4 @@ export * from './analytics-report-schedule.model';
 export * from './receipt-scan-usage.model';
 export * from './stored-receipt.model';
 export * from './asset.model';
+export * from './account.model';

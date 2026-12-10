@@ -58,6 +58,14 @@ export interface PlanLimits {
   maxReceiptScansPerMonth?: number | null;
   /** Vault items a person can keep (null = unlimited). */
   maxAssets?: number | null;
+  /** Accounts (cash, bank, wallet...) a person can keep (null = unlimited). */
+  maxAccounts?: number | null;
+  /**
+   * Transactions per calendar month that were captured automatically from a
+   * notification or SMS and then confirmed (null = unlimited). They do not use
+   * up `maxTransactionsPerMonth`.
+   */
+  maxAutoCapturedPerMonth?: number | null;
 }
 
 // ==================== Plan Limit Check ====================

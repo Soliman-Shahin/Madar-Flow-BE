@@ -4,6 +4,8 @@ import { MailService } from './mail.service';
 import { UserService } from './user.service';
 import { Types } from 'mongoose';
 import {
+  Account,
+  Asset,
   AuditLog,
   BiometricCredential,
   Category,
@@ -203,6 +205,8 @@ export class AccountDeletionService {
         Expense.deleteMany({ user: userId }),
         Category.deleteMany({ user: userId }),
         StoredReceipt.deleteMany({ user: userId }),
+        Account.deleteMany({ user: userId }),
+        Asset.deleteMany({ user: userId }),
         Subscription.deleteMany({ user: userId }),
         SyncOperation.deleteMany({ user: userId }),
         ConflictResolution.deleteMany({ user: userId }),

@@ -137,7 +137,13 @@ export const checkPlanLimit = (limitType: LimitType) => {
           await planService.checkCategoryLimit(userId, planReq.planContext);
           break;
         case 'transactions':
-          await planService.checkTransactionLimit(userId, planReq.planContext);
+          // `source` decides which monthly allowance applies (manual or
+          // automatically captured). The body is validated later in the chain.
+          await planService.checkTransactionLimit(
+            userId,
+            planReq.planContext,
+            (req.body as { source?: unknown } | undefined)?.source
+          );
           break;
         default:
           logger.error(`checkPlanLimit: unknown limitType "${limitType}"`);

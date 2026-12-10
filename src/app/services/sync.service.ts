@@ -595,7 +595,11 @@ export class SyncService {
       if (limitType === 'categories') {
         await planService.checkCategoryLimit(userId, context);
       } else {
-        await planService.checkTransactionLimit(userId, context);
+        await planService.checkTransactionLimit(
+          userId,
+          context,
+          entityData?.source
+        );
       }
     } catch (error: unknown) {
       // Only a real limit refusal stops the record. If the plan cannot be
