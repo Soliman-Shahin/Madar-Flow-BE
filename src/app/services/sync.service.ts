@@ -4,6 +4,7 @@ import { SyncOperationLedger } from './sync/sync-ledger.service';
 import { SyncConflictService } from './sync/sync-conflict.service';
 import { assertOwnsCategory } from '../shared/ownership';
 import { Expense } from '../models/expense.model';
+import { removeReceiptsOfExpense } from './stored-receipt.service';
 import { Category } from '../models/category.model';
 import { User } from '../models/user.model';
 import {
@@ -507,6 +508,13 @@ export class SyncService {
           };
         }
         logger.info(`🗑️ [SYNC] Deleted ${_entityType}:${targetId}`);
+        if (_entityType === 'expense' || _entityType === 'outcome') {
+          await removeReceiptsOfExpense(userId, [
+            String(targetId),
+            String(_id),
+            entityData?._clientId,
+          ]);
+        }
       } else if (existingEntity) {
         const updated = await this.handleUpdate(
           Model,

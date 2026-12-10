@@ -216,6 +216,64 @@ describe('accounts', () => {
   });
 });
 
+describe('accounts under concurrent saves', () => {
+  it('never ends up above the plan limit when several are created at once', async () => {
+    const { user, token } = await actor('race');
+    await setLimits({ maxAccounts: 2 });
+
+    const results = await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        request(app)
+          .put(`/v1/accounts/acct-race-000${i}`)
+          .set(auth(token))
+          .send(account({ name: `Race ${i}` }))
+      )
+    );
+
+    const live = await Account.countDocuments({
+      user: user._id,
+      isDeleted: { $ne: true },
+    });
+    expect(live).toBeLessThanOrEqual(2);
+    // every request got a clear answer, and the accepted ones are the stored ones
+    const accepted = results.filter((r) => r.status === 200).length;
+    expect(accepted).toBeGreaterThanOrEqual(live);
+    for (const r of results.filter((r) => r.status !== 200)) {
+      expect(r.status).toBe(403);
+      expect(r.body.error?.code ?? r.body.code).toBe('PLAN_LIMIT_EXCEEDED');
+    }
+    // a refused account left nothing behind
+    expect(await Account.countDocuments({ user: user._id })).toBe(live);
+  });
+
+  it('puts a refused restore back to removed', async () => {
+    const { user, token } = await actor('restore');
+    await setLimits({ maxAccounts: 1 });
+    await request(app)
+      .put('/v1/accounts/acct-rest-0001')
+      .set(auth(token))
+      .send(account())
+      .expect(200);
+    await request(app).delete('/v1/accounts/acct-rest-0001').set(auth(token));
+    await request(app)
+      .put('/v1/accounts/acct-rest-0002')
+      .set(auth(token))
+      .send(account())
+      .expect(200);
+
+    const restore = await request(app)
+      .put('/v1/accounts/acct-rest-0001')
+      .set(auth(token))
+      .send(account({ updatedAt: '2026-09-01T00:00:00.000Z' }));
+    expect(restore.status).toBe(403);
+    const back = await Account.findOne({
+      user: user._id,
+      clientId: 'acct-rest-0001',
+    });
+    expect(back?.isDeleted).toBe(true);
+  });
+});
+
 describe('transactions with an account and a source', () => {
   it('stores the account and source, and an update cannot change the source', async () => {
     const { token, category } = await actor('exp');
