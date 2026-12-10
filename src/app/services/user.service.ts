@@ -347,12 +347,40 @@ export class UserService {
                             $ifNull: ['$$session.sessionId', nextSessionId],
                           },
                           token: hashToken(nextToken),
-                          ...(graceSeconds > 0
-                            ? {
-                                prevToken: hashToken(refreshToken),
-                                prevUntil: now + graceSeconds,
-                              }
-                            : {}),
+                          // The grace is opened only by a normal renewal (the
+                          // current credential) and spent by one retry: a retry
+                          // through the replaced credential closes it again, so
+                          // the window can never be extended by replaying it.
+                          prevToken:
+                            graceSeconds > 0
+                              ? {
+                                  $cond: [
+                                    {
+                                      $in: [
+                                        '$$session.token',
+                                        [hashToken(refreshToken), refreshToken],
+                                      ],
+                                    },
+                                    hashToken(refreshToken),
+                                    null,
+                                  ],
+                                }
+                              : null,
+                          prevUntil:
+                            graceSeconds > 0
+                              ? {
+                                  $cond: [
+                                    {
+                                      $in: [
+                                        '$$session.token',
+                                        [hashToken(refreshToken), refreshToken],
+                                      ],
+                                    },
+                                    now + graceSeconds,
+                                    0,
+                                  ],
+                                }
+                              : 0,
                           expiresAt: now + REFRESH_TOKEN_EXPIRY_DAYS * 86400,
                           createdAt: {
                             $ifNull: [

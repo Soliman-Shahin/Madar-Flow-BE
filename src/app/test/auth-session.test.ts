@@ -470,6 +470,17 @@ describe('refresh credential grace window', () => {
     ).not.toBeNull();
   });
 
+  it('allows the retry only once: replaying the replaced credential cannot extend the window', async () => {
+    const { user, token } = await session();
+    await UserService.rotateRefreshToken(token);
+    expect(await UserService.rotateRefreshToken(token)).not.toBeNull(); // the one retry
+    expect(await UserService.rotateRefreshToken(token)).toBeNull();
+    expect(await UserService.rotateRefreshToken(token)).toBeNull();
+    const saved = await User.findById(user._id);
+    expect(saved!.sessions).toHaveLength(1);
+    expect(saved!.sessions[0].prevToken ?? null).toBeNull();
+  });
+
   it('stops accepting the replaced credential once the grace window is over', async () => {
     const { user, token } = await session();
     await UserService.rotateRefreshToken(token);
