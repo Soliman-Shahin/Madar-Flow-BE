@@ -278,7 +278,8 @@ export class UserService {
   // One MongoDB update consumes the old credential and replaces it atomically.
   static async rotateRefreshToken(
     refreshToken: string,
-    graceSeconds: number = REFRESH_REUSE_GRACE_SECONDS
+    graceSeconds: number = REFRESH_REUSE_GRACE_SECONDS,
+    device?: string
   ): Promise<{ accessToken: string; refreshToken: string } | null> {
     if (!/^[a-f0-9]{128}$/.test(refreshToken)) return null;
     // Read-only compatibility with pre-AUTH.1 Google sessions. Rotation replaces
@@ -347,6 +348,9 @@ export class UserService {
                             $ifNull: ['$$session.sessionId', nextSessionId],
                           },
                           token: hashToken(nextToken),
+                          // a session signed in before the device name was sent
+                          // gets its real name at its next renewal
+                          ...(device ? { device } : {}),
                           // The grace is opened only by a normal renewal (the
                           // current credential) and spent by one retry: a retry
                           // through the replaced credential closes it again, so
