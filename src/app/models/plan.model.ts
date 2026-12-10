@@ -92,6 +92,8 @@ const PlanSchema = new Schema<IPlan>(
       // No default: a plan saved before this setting falls back to a safe value.
       maxReceiptScansPerMonth: { type: Number, default: undefined },
       maxAssets: { type: Number, default: undefined },
+      maxAccounts: { type: Number, default: undefined },
+      maxAutoCapturedPerMonth: { type: Number, default: undefined },
     },
     features: {
       type: [String],

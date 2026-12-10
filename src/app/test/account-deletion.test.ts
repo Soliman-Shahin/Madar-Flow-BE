@@ -3,6 +3,8 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { Types } from 'mongoose';
 import {
+  Account,
+  Asset,
   AuditLog,
   Category,
   DevicePushToken,
@@ -58,6 +60,25 @@ async function seedOwnedData(userId: Types.ObjectId) {
     category: category._id,
     date: new Date(),
   } as any);
+  await Account.create({
+    user: userId,
+    clientId: `account-${userId}`,
+    name: 'Cash',
+    kind: 'cash',
+    currency: 'EGP',
+    clientUpdatedAt: new Date(),
+  });
+  await Asset.create({
+    user: userId,
+    clientId: `asset-${userId}`,
+    type: 'other',
+    name: 'Savings',
+    purchasedAt: new Date(),
+    costAmount: 100,
+    costCurrency: 'EGP',
+    details: { currentValue: 100 },
+    clientUpdatedAt: new Date(),
+  });
   await DevicePushToken.create({
     userId,
     deviceId: 'device-1',
@@ -127,6 +148,8 @@ describe('Self-service account deletion', () => {
     expect(await User.exists({ _id: user._id })).toBeNull();
     expect(await Expense.countDocuments({ user: user._id })).toBe(0);
     expect(await Category.countDocuments({ user: user._id })).toBe(0);
+    expect(await Account.countDocuments({ user: user._id })).toBe(0);
+    expect(await Asset.countDocuments({ user: user._id })).toBe(0);
     expect(await DevicePushToken.countDocuments({ userId: user._id })).toBe(0);
 
     const logs = await AuditLog.find({ actorId: user._id.toString() }).lean();
@@ -135,6 +158,8 @@ describe('Self-service account deletion', () => {
 
     // Other accounts are untouched.
     expect(await Expense.countDocuments({ user: other.user._id })).toBe(1);
+    expect(await Account.countDocuments({ user: other.user._id })).toBe(1);
+    expect(await Asset.countDocuments({ user: other.user._id })).toBe(1);
     expect(
       await DevicePushToken.countDocuments({ userId: other.user._id })
     ).toBe(1);

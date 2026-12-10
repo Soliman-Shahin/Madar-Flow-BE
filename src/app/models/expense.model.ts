@@ -1,5 +1,9 @@
 import { Schema, model, Document, Types } from 'mongoose';
 import {
+  TRANSACTION_SOURCES,
+  TransactionSource,
+} from '../services/capture-limits';
+import {
   CLIENT_ID_INDEX_KEYS,
   CLIENT_ID_INDEX_OPTIONS,
 } from './client-id-index';
@@ -10,6 +14,9 @@ export interface IExpense extends Document {
   category: Types.ObjectId;
   date: Date;
   user: Types.ObjectId;
+  accountId?: string | null;
+  source?: TransactionSource;
+  captureRef?: string;
   // Sync fields
   _syncStatus?: 'synced' | 'pending' | 'conflict' | 'error' | 'offline';
   _lastModified?: Date;
@@ -31,6 +38,20 @@ const expenseSchema = new Schema(
     category: { type: Schema.Types.ObjectId, ref: 'Category', required: true },
     date: { type: Date, required: true },
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    // The account this belongs to: that account's own `clientId`. Optional;
+    // a transaction without one is simply "no account".
+    accountId: { type: String, maxlength: 64 },
+    // Where it came from. Missing means manual (rows saved before this
+    // existed). Fixed at creation: it decides which monthly allowance applies,
+    // so an update must not be able to change it.
+    source: {
+      type: String,
+      enum: TRANSACTION_SOURCES,
+      immutable: true,
+    },
+    // Fingerprint of the captured notification (no message text), so the same
+    // notification is not saved twice.
+    captureRef: { type: String, maxlength: 64, immutable: true },
     // Internal observation time. Historical/client-created timestamps are not telemetry.
     _serverRecordedAt: { type: Date, immutable: true, select: false },
     // Sync fields
@@ -63,6 +84,15 @@ expenseSchema.set('toJSON', { transform: hideObservationTime });
 expenseSchema.set('toObject', { transform: hideObservationTime });
 expenseSchema.index({ _serverRecordedAt: -1, user: 1 });
 expenseSchema.index({ user: 1, _serverRecordedAt: -1 });
+
+// Account balances and the per-source monthly counts.
+expenseSchema.index({ user: 1, accountId: 1, date: -1 });
+expenseSchema.index({ user: 1, source: 1, date: -1 });
+// Look up a transaction by the notification it came from.
+expenseSchema.index(
+  { user: 1, captureRef: 1 },
+  { partialFilterExpression: { captureRef: { $type: 'string' } } }
+);
 
 // Index for sync operations
 expenseSchema.index({ user: 1, _lastModified: -1 });

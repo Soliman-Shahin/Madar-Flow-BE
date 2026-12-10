@@ -14,6 +14,11 @@ import {
 } from '../types/plan.types';
 import { Permission } from '../types/permissions.types';
 import {
+  AUTO_CAPTURE_SOURCES,
+  autoCaptureLimitFor,
+  isAutoCaptureSource,
+} from './capture-limits';
+import {
   PlanLimitError,
   PlanFeatureError,
   PlanExpiredError,
@@ -57,6 +62,8 @@ export const DEFAULT_PLANS: PlanData[] = [
       maxDevices: 1,
       maxReceiptScansPerMonth: 10,
       maxAssets: 10,
+      maxAccounts: 3,
+      maxAutoCapturedPerMonth: 200,
     },
     features: [
       Permission.CATEGORY_CREATE,
@@ -91,6 +98,8 @@ export const DEFAULT_PLANS: PlanData[] = [
       maxDevices: 3,
       maxReceiptScansPerMonth: 100,
       maxAssets: 100,
+      maxAccounts: 10,
+      maxAutoCapturedPerMonth: 1000,
     },
     features: [
       Permission.CATEGORY_CREATE,
@@ -131,6 +140,8 @@ export const DEFAULT_PLANS: PlanData[] = [
       maxDevices: null,
       maxReceiptScansPerMonth: null,
       maxAssets: null,
+      maxAccounts: null,
+      maxAutoCapturedPerMonth: null,
     },
     features: [
       Permission.CATEGORY_CREATE,
@@ -247,6 +258,8 @@ export class PlanService {
 
     const categoriesCount = await this.countCategories(userId);
     const transactionsThisMonth = await this.getTransactionsThisMonth(userId);
+    const autoCapturedThisMonth = await this.getAutoCapturedThisMonth(userId);
+    const autoLimit = autoCaptureLimitFor(plan.limits, plan.slug);
 
     const usage = {
       categories: {
@@ -264,6 +277,11 @@ export class PlanService {
           transactionsThisMonth,
           plan.limits.maxTransactionsPerMonth
         ),
+      },
+      autoCapturedThisMonth: {
+        used: autoCapturedThisMonth,
+        limit: autoLimit,
+        percentage: this.calculatePercentage(autoCapturedThisMonth, autoLimit),
       },
     };
 
@@ -301,10 +319,31 @@ export class PlanService {
     }
   }
 
+  /**
+   * `source` says where the new transaction comes from. Transactions captured
+   * automatically (notification / SMS) have their own monthly allowance and do
+   * not use up the manual one; everything else is a manual transaction.
+   */
   async checkTransactionLimit(
     userId: string,
-    context: UserPlanContext
+    context: UserPlanContext,
+    source?: unknown
   ): Promise<void> {
+    if (isAutoCaptureSource(source)) {
+      const max = autoCaptureLimitFor(context.limits, context.planSlug);
+      if (max === null) return;
+      const used = await this.getAutoCapturedThisMonth(userId);
+      if (used >= max) {
+        throw new PlanLimitError(
+          'autoCaptured',
+          used,
+          max,
+          context.planSlug
+        );
+      }
+      return;
+    }
+
     const { maxTransactionsPerMonth } = context.limits;
     if (maxTransactionsPerMonth === null) return;
 
@@ -319,17 +358,37 @@ export class PlanService {
     }
   }
 
-  private async getTransactionsThisMonth(userId: string): Promise<number> {
+  private monthBounds(): { start: Date; end: Date } {
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    return {
+      start: new Date(now.getFullYear(), now.getMonth(), 1),
+      end: new Date(now.getFullYear(), now.getMonth() + 1, 1),
+    };
+  }
+
+  /** Manual transactions this month (automatic ones have their own allowance). */
+  private async getTransactionsThisMonth(userId: string): Promise<number> {
+    const { start, end } = this.monthBounds();
 
     // The models store the owner in `user` (not `userId`), and soft-deleted
-    // rows must not count against the plan.
+    // rows must not count against the plan. A row with no `source` predates
+    // automatic capture and is manual, so `$nin` keeps counting it.
     return Expense.countDocuments({
       user: userId,
       _isDeleted: { $ne: true },
-      date: { $gte: startOfMonth, $lt: startOfNextMonth },
+      source: { $nin: AUTO_CAPTURE_SOURCES },
+      date: { $gte: start, $lt: end },
+    });
+  }
+
+  /** Automatically captured (notification / SMS) transactions this month. */
+  private async getAutoCapturedThisMonth(userId: string): Promise<number> {
+    const { start, end } = this.monthBounds();
+    return Expense.countDocuments({
+      user: userId,
+      _isDeleted: { $ne: true },
+      source: { $in: AUTO_CAPTURE_SOURCES },
+      date: { $gte: start, $lt: end },
     });
   }
 
@@ -425,8 +484,15 @@ export class PlanService {
   async getUserUsageStats(userId: string, context: UserPlanContext) {
     const categoriesCount = await this.countCategories(userId);
     const transactionsThisMonth = await this.getTransactionsThisMonth(userId);
+    const autoCapturedThisMonth = await this.getAutoCapturedThisMonth(userId);
+    const autoLimit = autoCaptureLimitFor(context.limits, context.planSlug);
 
     return {
+      autoCapturedThisMonth: {
+        used: autoCapturedThisMonth,
+        limit: autoLimit,
+        percentage: this.calculatePercentage(autoCapturedThisMonth, autoLimit),
+      },
       categories: {
         used: categoriesCount,
         limit: context.limits.maxCategories,
@@ -586,6 +652,15 @@ export class PlanService {
           { slug: planData.slug, 'limits.maxAssets': { $exists: false } },
           { $set: { 'limits.maxAssets': planData.limits.maxAssets } }
         );
+      }
+      // Same rule for the account and automatic-capture allowances.
+      for (const key of ['maxAccounts', 'maxAutoCapturedPerMonth'] as const) {
+        if (planData.limits[key] !== undefined) {
+          await Plan.updateOne(
+            { slug: planData.slug, [`limits.${key}`]: { $exists: false } },
+            { $set: { [`limits.${key}`]: planData.limits[key] } }
+          );
+        }
       }
       // An older plan document can predate permissions the app now needs, which
       // leaves every user on it with 403s. Add what is missing; never remove
