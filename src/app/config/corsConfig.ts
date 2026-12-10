@@ -71,6 +71,7 @@ export const corsOptions = {
     'X-Silent-Error',
     'X-Auth-Transport',
     'X-Client-Platform',
+    'X-Client-Device',
     'X-Auth-Persistence',
     'X-Auth-Cookie-Path',
     'X-CSRF-Token',
