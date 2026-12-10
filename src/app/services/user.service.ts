@@ -350,7 +350,9 @@ export class UserService {
                           token: hashToken(nextToken),
                           // a session signed in before the device name was sent
                           // gets its real name at its next renewal
-                          ...(device ? { device } : {}),
+                          // $literal: inside an update pipeline a string starting
+                          // with "$" would be read as a field path or expression
+                          ...(device ? { device: { $literal: device } } : {}),
                           // The grace is opened only by a normal renewal (the
                           // current credential) and spent by one retry: a retry
                           // through the replaced credential closes it again, so

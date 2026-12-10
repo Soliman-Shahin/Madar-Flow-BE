@@ -101,4 +101,13 @@ describe('device util', () => {
     expect(clientPlatform(req({ 'x-client-platform': 'plan9' }))).toBe('web');
     expect(clientPlatform(req({}))).toBe('web');
   });
+
+  it('never lets a declared name start with a dollar sign (it is text, not an expression)', () => {
+    expect(
+      declaredDevice(req({ 'x-client-platform': 'android', 'x-client-device': encodeURIComponent('$$ROOT.password') }))
+    ).toBe('ROOT.password');
+    expect(
+      declaredDevice(req({ 'x-client-platform': 'android', 'x-client-device': encodeURIComponent('$$$') }))
+    ).toBeUndefined();
+  });
 });

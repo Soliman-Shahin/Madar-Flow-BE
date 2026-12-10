@@ -29,6 +29,10 @@ export function declaredDevice(req: HeaderReader): string | undefined {
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+    // a name is text, never an expression: no leading "$" (defence in depth; the
+    // renewal also stores it as a $literal)
+    .replace(/^\$+/, '')
+    .trim()
     .slice(0, 60);
   return cleaned || undefined;
 }

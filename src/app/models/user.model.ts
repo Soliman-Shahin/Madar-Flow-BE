@@ -108,6 +108,8 @@ interface IUserSession {
   createdAt?: Date;
   lastAuthenticatedAt?: Date;
   platform?: 'web' | 'android' | 'ios';
+  /** Short label of the device that signed in (shown in Active sessions). */
+  device?: string;
   /** Hash of the credential just replaced, accepted for a short grace window. */
   prevToken?: string;
   prevUntil?: number;

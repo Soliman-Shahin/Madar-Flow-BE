@@ -505,4 +505,12 @@ describe('refresh credential grace window', () => {
     const saved = await User.findById(user._id);
     expect(saved!.sessions).toHaveLength(0);
   });
+
+  it('stores a device name as text even if it looks like an aggregation expression', async () => {
+    const { user, token } = await session();
+    await UserService.rotateRefreshToken(token, undefined, '$$ROOT.email');
+    const saved = await User.findById(user._id);
+    expect(saved!.sessions[0].device).toBe('$$ROOT.email');
+    expect(saved!.sessions[0].device).not.toContain(saved!.email);
+  });
 });
