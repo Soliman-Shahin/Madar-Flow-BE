@@ -108,6 +108,9 @@ interface IUserSession {
   createdAt?: Date;
   lastAuthenticatedAt?: Date;
   platform?: 'web' | 'android' | 'ios';
+  /** Hash of the credential just replaced, accepted for a short grace window. */
+  prevToken?: string;
+  prevUntil?: number;
 }
 
 interface UserDocument extends Document {
@@ -219,6 +222,10 @@ const UserSchema = new Schema<UserDocument>(
           enum: ['web', 'android', 'ios'],
           default: 'web',
         },
+        // The credential just replaced stays valid for a short grace window, so a
+        // renewal whose answer never reached the app does not end the session.
+        prevToken: { type: String },
+        prevUntil: { type: Number },
         // Short label such as "Chrome on Windows", for the Active sessions screen
         device: { type: String, maxlength: 60 },
       },
