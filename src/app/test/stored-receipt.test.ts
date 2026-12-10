@@ -127,3 +127,30 @@ describe('stored receipts follow the account', () => {
     await request(app).get('/v1/receipts/stored').expect(401);
   });
 });
+
+describe('receipts go with their transaction', () => {
+  it('removes the receipt under either id of a deleted transaction, only for that account', async () => {
+    const { removeReceiptsOfExpense } = await import('../services/stored-receipt.service');
+    const mongoose = await import('mongoose');
+    const mine = new mongoose.Types.ObjectId();
+    const other = new mongoose.Types.ObjectId();
+    const mk = (user: import('mongoose').Types.ObjectId, key: string) =>
+      StoredReceipt.create({
+        user,
+        key,
+        items: [],
+        source: 'offline',
+        scannedAt: new Date(),
+        thumb: THUMB,
+      });
+    await mk(mine, 'client-gone1');
+    await mk(mine, 'server-gone2');
+    await mk(mine, 'client-stays');
+    await mk(other, 'client-gone1');
+    await removeReceiptsOfExpense(String(mine), ['server-gone2', 'client-gone1', undefined]);
+    const left = await StoredReceipt.find({}).lean();
+    expect(left.map((r) => `${r.user}:${r.key}`).sort()).toEqual(
+      [`${mine}:client-stays`, `${other}:client-gone1`].sort()
+    );
+  });
+});

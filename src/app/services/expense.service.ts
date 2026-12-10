@@ -6,6 +6,7 @@ import { AuditAction } from '../models/audit-log.model';
 import logger from './logger.service';
 import { safeSearchPattern } from '../shared/search';
 import { auditAndNotifyStaff } from './audit-notifier.service';
+import { removeReceiptsOfExpense } from './stored-receipt.service';
 
 export class ExpenseService {
   static async createExpense(data: any, userId: string, req?: Request) {
@@ -238,6 +239,9 @@ export class ExpenseService {
       },
       { returnDocument: 'after' }
     );
+
+    // the receipt kept with the transaction goes with it
+    await removeReceiptsOfExpense(userId, [id, deleted?._clientId]);
 
     await auditAndNotifyStaff({
       req,
