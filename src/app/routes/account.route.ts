@@ -80,27 +80,29 @@ router.put(
 
     // A new account, or one that was removed and is being brought back, takes
     // up a place in the plan.
-    if (!existing || existing.isDeleted) {
-      const limit = limitOf(req);
+    const takesAPlace = !existing || existing.isDeleted;
+    const limit = takesAPlace ? limitOf(req) : null;
+    const limitError = (used: number) => {
+      const ctx = (req as PlanRequest).planContext;
+      return sendError(
+        res,
+        'Plan limit reached: accounts',
+        403,
+        'PLAN_LIMIT_EXCEEDED',
+        {
+          limitType: 'accounts',
+          currentCount: used,
+          maxAllowed: limit,
+          planSlug: ctx?.planSlug ?? 'free',
+        }
+      );
+    };
+    if (takesAPlace) {
       if (limit !== null) {
         const used = await countLive(user);
-        if (used >= limit) {
-          const ctx = (req as PlanRequest).planContext;
-          return sendError(
-            res,
-            'Plan limit reached: accounts',
-            403,
-            'PLAN_LIMIT_EXCEEDED',
-            {
-              limitType: 'accounts',
-              currentCount: used,
-              maxAllowed: limit,
-              planSlug: ctx?.planSlug ?? 'free',
-            }
-          );
-        }
+        if (used >= limit) return limitError(used);
       }
-    } else if (existing.clientUpdatedAt > body.updatedAt) {
+    } else if (existing && existing.clientUpdatedAt > body.updatedAt) {
       // the copy on the server is newer: keep it and tell the phone
       return sendSuccess(res, dto(existing), 'Server copy is newer');
     }
@@ -124,6 +126,30 @@ router.put(
         { $set: fields, $setOnInsert: { user, clientId: id.data } },
         { upsert: true, returnDocument: 'after', runValidators: true }
       ).lean();
+
+      // The check above and the write are not one step, so two requests made
+      // at the same moment could both pass it. Count again now that this one
+      // is stored; if the plan is exceeded, undo it. When the requests race,
+      // both may be refused, never both accepted: the phone simply retries.
+      if (limit !== null) {
+        const usedNow = await countLive(user);
+        if (usedNow > limit) {
+          if (existing) {
+            await Account.updateOne(
+              { _id: saved!._id },
+              {
+                $set: {
+                  isDeleted: true,
+                  clientUpdatedAt: existing.clientUpdatedAt,
+                },
+              }
+            );
+          } else {
+            await Account.deleteOne({ _id: saved!._id });
+          }
+          return limitError(usedNow - 1);
+        }
+      }
       return sendSuccess(res, dto(saved), 'Saved');
     } catch (e) {
       logger.warn('account save failed', { message: (e as Error)?.message });
