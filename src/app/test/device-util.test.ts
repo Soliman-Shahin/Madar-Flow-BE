@@ -1,4 +1,8 @@
-import { clientPlatform, describeDevice } from '../utils/device.util';
+import {
+  clientPlatform,
+  declaredDevice,
+  describeDevice,
+} from '../utils/device.util';
 
 const req = (headers: Record<string, string>) => ({
   get: (name: string) => headers[name.toLowerCase()],
@@ -53,6 +57,42 @@ describe('device util', () => {
       )
     ).toBe('Safari on iOS');
     expect(describeDevice(req({}))).toBeUndefined();
+  });
+
+  it('uses the name a native app declares, URL-decoded and cleaned', () => {
+    expect(
+      describeDevice(
+        req({ 'x-client-platform': 'android', 'x-client-device': 'Galaxy%20S25%20Ultra' })
+      )
+    ).toBe('Galaxy S25 Ultra');
+    expect(
+      declaredDevice(
+        req({ 'x-client-platform': 'ios', 'x-client-device': encodeURIComponent('موبايل   سليمان ') })
+      )
+    ).toBe('موبايل سليمان');
+  });
+
+  it('does not believe a browser that sends the header, nor a malformed or huge one', () => {
+    expect(declaredDevice(req({ 'x-client-device': 'Evil' }))).toBeUndefined();
+    expect(
+      declaredDevice(req({ 'x-client-platform': 'android', 'x-client-device': '%E0%A4%A' }))
+    ).toBeUndefined();
+    expect(
+      declaredDevice(req({ 'x-client-platform': 'android', 'x-client-device': 'a'.repeat(401) }))
+    ).toBeUndefined();
+    expect(
+      declaredDevice(req({ 'x-client-platform': 'android', 'x-client-device': '%20%20' }))
+    ).toBeUndefined();
+    expect(
+      declaredDevice(req({ 'x-client-platform': 'android', 'x-client-device': 'a'.repeat(100) }))!.length
+    ).toBe(60);
+  });
+
+  it('names an Android app by its phone alone, not by its WebView engine', () => {
+    const ua =
+      'Mozilla/5.0 (Linux; Android 16; SM-S938B Build/BP2A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
+    expect(describeDevice(req({ 'user-agent': ua, 'x-client-platform': 'android' }))).toBe('SM-S938B');
+    expect(describeDevice(req({ 'user-agent': ua }))).toBe('SM-S938B · Chrome');
   });
 
   it('reads the platform header and defaults to web', () => {

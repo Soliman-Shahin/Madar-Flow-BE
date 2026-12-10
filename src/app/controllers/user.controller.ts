@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { sendError, sendSuccess } from '../shared/helper';
 import { CustomRequest } from '../types/custom-request';
-import { UserService } from '../services/user.service';
+import { REFRESH_REUSE_GRACE_SECONDS, UserService } from '../services/user.service';
 import {
   clearRefreshCookie,
   setRefreshCookie,
@@ -9,7 +9,7 @@ import {
 } from '../services/refresh-cookie.service';
 import { User } from '../models';
 import { createStarterCategories } from '../services/starter-categories';
-import { describeDevice } from '../utils/device.util';
+import { declaredDevice, describeDevice } from '../utils/device.util';
 import bcrypt from 'bcryptjs';
 import { validatePassword } from '../services/password-validation.service';
 
@@ -264,7 +264,11 @@ const refreshToken = async (req: CustomRequest, res: Response) => {
       if (cookieAuth) clearRefreshCookie(req, res);
       return sendError(res, 'Refresh token required', 400);
     }
-    const tokens = await UserService.rotateRefreshToken(credential);
+    const tokens = await UserService.rotateRefreshToken(
+      credential,
+      REFRESH_REUSE_GRACE_SECONDS,
+      declaredDevice(req)
+    );
     if (!tokens) {
       if (cookieAuth) clearRefreshCookie(req, res);
       return sendError(
