@@ -132,7 +132,8 @@ describe('AUTH.1 session contract', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.refreshToken).not.toBe(token);
-    expect(await UserService.rotateRefreshToken(token)).toBeNull();
+    // with the grace window off, a replaced credential is rejected outright
+    expect(await UserService.rotateRefreshToken(token, 0)).toBeNull();
     expect(
       await UserService.findByRefreshToken(res.body.data.refreshToken)
     ).not.toBeNull();
@@ -165,13 +166,14 @@ describe('AUTH.1 session contract', () => {
     const saved = await User.findById(user._id);
     expect(saved!.sessions[0].token).toBe(hash(rotated!.refreshToken));
     expect(saved!.sessions[0].sessionId).toEqual(expect.any(String));
-    expect(await UserService.rotateRefreshToken(legacy)).toBeNull();
+    expect(await UserService.rotateRefreshToken(legacy, 0)).toBeNull();
   });
   it('allows only one simultaneous rotation', async () => {
     const { token } = await session();
+    // strict one-time use (grace off): exactly one of two racing renewals wins
     const results = await Promise.all([
-      UserService.rotateRefreshToken(token),
-      UserService.rotateRefreshToken(token),
+      UserService.rotateRefreshToken(token, 0),
+      UserService.rotateRefreshToken(token, 0),
     ]);
     expect(results.filter(Boolean).length).toBe(1);
   });
@@ -191,8 +193,8 @@ describe('AUTH.1 session contract', () => {
       }
     );
     const results = await Promise.all([
-      UserService.rotateRefreshToken(legacy),
-      UserService.rotateRefreshToken(legacy),
+      UserService.rotateRefreshToken(legacy, 0),
+      UserService.rotateRefreshToken(legacy, 0),
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
     const saved = await User.findById(user._id);
@@ -448,5 +450,48 @@ describe('AUTH.1 session contract', () => {
       ...error.mock.calls,
     ]);
     expect(output).not.toContain(marker);
+  });
+});
+
+describe('refresh credential grace window', () => {
+  it('lets a retry with the just-replaced credential through, without a second session', async () => {
+    const { user, token } = await session();
+    const first = await UserService.rotateRefreshToken(token);
+    expect(first).not.toBeNull();
+    // the answer never reached the app: it retries with the credential it holds
+    const retry = await UserService.rotateRefreshToken(token);
+    expect(retry).not.toBeNull();
+    expect(retry!.refreshToken).not.toBe(first!.refreshToken);
+    const saved = await User.findById(user._id);
+    expect(saved!.sessions).toHaveLength(1);
+    // the retry's pair is the live one; the lost pair no longer is
+    expect(
+      await UserService.rotateRefreshToken(retry!.refreshToken, 0)
+    ).not.toBeNull();
+  });
+
+  it('stops accepting the replaced credential once the grace window is over', async () => {
+    const { user, token } = await session();
+    await UserService.rotateRefreshToken(token);
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { 'sessions.0.prevUntil': Math.floor(Date.now() / 1000) - 1 } }
+    );
+    expect(await UserService.rotateRefreshToken(token)).toBeNull();
+  });
+
+  it('is off when the grace is 0, and never accepts an unknown credential', async () => {
+    const { token } = await session();
+    await UserService.rotateRefreshToken(token);
+    expect(await UserService.rotateRefreshToken(token, 0)).toBeNull();
+    expect(await UserService.rotateRefreshToken('a'.repeat(128))).toBeNull();
+  });
+
+  it('signing out with the replaced credential still ends the session', async () => {
+    const { user, token } = await session();
+    await UserService.rotateRefreshToken(token);
+    await UserService.revokeRefreshToken(token);
+    const saved = await User.findById(user._id);
+    expect(saved!.sessions).toHaveLength(0);
   });
 });

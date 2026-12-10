@@ -22,6 +22,21 @@ export const REFRESH_TOKEN_EXPIRY_DAYS =
     ? configuredRefreshDays
     : 10;
 
+/**
+ * A renewal replaces the refresh credential, and the answer can be lost (the app
+ * killed or the network dropping right then). The credential just replaced is
+ * therefore still accepted for this many seconds: a retry with it gets a fresh
+ * pair instead of ending the session. 0 turns the grace off (strict one-time use).
+ */
+const configuredGrace = parseInt(
+  process.env.REFRESH_REUSE_GRACE_SECONDS || '600',
+  10
+);
+export const REFRESH_REUSE_GRACE_SECONDS =
+  Number.isFinite(configuredGrace) && configuredGrace >= 0
+    ? Math.min(configuredGrace, 3600)
+    : 600;
+
 // Hash a refresh token before storing in DB
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -248,7 +263,7 @@ export class UserService {
     const hashed = hashToken(refreshToken);
     await User.updateOne(
       { _id: user._id },
-      { $pull: { sessions: { token: hashed } } }
+      { $pull: { sessions: { $or: [{ token: hashed }, { prevToken: hashed }] } } }
     );
   }
 
@@ -262,7 +277,8 @@ export class UserService {
 
   // One MongoDB update consumes the old credential and replaces it atomically.
   static async rotateRefreshToken(
-    refreshToken: string
+    refreshToken: string,
+    graceSeconds: number = REFRESH_REUSE_GRACE_SECONDS
   ): Promise<{ accessToken: string; refreshToken: string } | null> {
     if (!/^[a-f0-9]{128}$/.test(refreshToken)) return null;
     // Read-only compatibility with pre-AUTH.1 Google sessions. Rotation replaces
@@ -276,8 +292,13 @@ export class UserService {
         isActive: { $ne: false },
         sessions: {
           $elemMatch: {
-            token: { $in: [hashToken(refreshToken), refreshToken] },
             expiresAt: { $gt: now },
+            $or: [
+              { token: { $in: [hashToken(refreshToken), refreshToken] } },
+              ...(graceSeconds > 0
+                ? [{ prevToken: hashToken(refreshToken), prevUntil: { $gt: now } }]
+                : []),
+            ],
           },
         },
       },
@@ -293,9 +314,26 @@ export class UserService {
                     {
                       $and: [
                         {
-                          $in: [
-                            '$$session.token',
-                            [hashToken(refreshToken), refreshToken],
+                          $or: [
+                            {
+                              $in: [
+                                '$$session.token',
+                                [hashToken(refreshToken), refreshToken],
+                              ],
+                            },
+                            graceSeconds > 0
+                              ? {
+                                  $and: [
+                                    {
+                                      $eq: [
+                                        '$$session.prevToken',
+                                        hashToken(refreshToken),
+                                      ],
+                                    },
+                                    { $gt: ['$$session.prevUntil', now] },
+                                  ],
+                                }
+                              : false,
                           ],
                         },
                         { $gt: ['$$session.expiresAt', now] },
@@ -309,6 +347,12 @@ export class UserService {
                             $ifNull: ['$$session.sessionId', nextSessionId],
                           },
                           token: hashToken(nextToken),
+                          ...(graceSeconds > 0
+                            ? {
+                                prevToken: hashToken(refreshToken),
+                                prevUntil: now + graceSeconds,
+                              }
+                            : {}),
                           expiresAt: now + REFRESH_TOKEN_EXPIRY_DAYS * 86400,
                           createdAt: {
                             $ifNull: [
@@ -345,11 +389,17 @@ export class UserService {
   static async revokeRefreshToken(refreshToken: string): Promise<void> {
     if (!/^[a-f0-9]{128}$/.test(refreshToken)) return;
     const accepted = [hashToken(refreshToken), refreshToken];
+    // a signed-out device also ends the session when it still holds the
+    // credential that was just replaced
+    const match = {
+      $or: [
+        { token: { $in: accepted } },
+        { prevToken: hashToken(refreshToken) },
+      ],
+    };
     await User.updateOne(
-      { 'sessions.token': { $in: accepted } },
-      {
-        $pull: { sessions: { token: { $in: accepted } } },
-      }
+      { $or: [{ 'sessions.token': { $in: accepted } }, { 'sessions.prevToken': hashToken(refreshToken) }] },
+      { $pull: { sessions: match } }
     );
   }
 
