@@ -18,3 +18,4 @@ export * from './receipt-scan-usage.model';
 export * from './stored-receipt.model';
 export * from './asset.model';
 export * from './account.model';
+export * from './transfer.model';
