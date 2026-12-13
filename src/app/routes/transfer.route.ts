@@ -11,6 +11,8 @@ router.use(verifyAccessToken);
 
 /** A generous ceiling that only stops runaway clients. */
 const MAX_LIVE_TRANSFERS = 20000;
+/** Deleted ones are kept so other phones learn of the deletion; this bounds them. */
+const MAX_TOTAL_TRANSFERS = 50000;
 
 const userOf = (req: Request) => (req as AuthenticatedRequest).user_id as string;
 
@@ -50,12 +52,18 @@ router.put(
     const user = userOf(req);
     const existing = await Transfer.findOne({ user, clientId: id.data });
 
-    if (!existing) {
-      const live = await Transfer.countDocuments({ user, isDeleted: { $ne: true } });
-      if (live >= MAX_LIVE_TRANSFERS)
-        return sendError(res, 'Too many transfers', 403, 'TRANSFER_LIMIT_REACHED');
+    // a new transfer, or a deleted one being brought back, takes up a place
+    const takesAPlace = !existing || existing.isDeleted;
+    const tooMany = () =>
+      sendError(res, 'Too many transfers', 403, 'TRANSFER_LIMIT_REACHED');
+    if (takesAPlace) {
+      const [live, total] = await Promise.all([
+        Transfer.countDocuments({ user, isDeleted: { $ne: true } }),
+        existing ? Promise.resolve(0) : Transfer.countDocuments({ user }),
+      ]);
+      if (live >= MAX_LIVE_TRANSFERS || total >= MAX_TOTAL_TRANSFERS) return tooMany();
       // one detected message never makes two transfers, even from two phones
-      if (body.captureRef) {
+      if (!existing && body.captureRef) {
         const dup = await Transfer.findOne({ user, captureRef: body.captureRef });
         if (dup) return sendSuccess(res, dto(dup), 'Already recorded');
       }
@@ -87,6 +95,17 @@ router.put(
         },
         { upsert: true, returnDocument: 'after', runValidators: true }
       ).lean();
+
+      // the check and the write are separate steps, so requests made at the
+      // same moment could all pass it: count again and undo this one if over
+      if (takesAPlace) {
+        const liveNow = await Transfer.countDocuments({ user, isDeleted: { $ne: true } });
+        if (liveNow > MAX_LIVE_TRANSFERS) {
+          if (existing) await Transfer.updateOne({ _id: saved!._id }, { $set: { isDeleted: true, clientUpdatedAt: existing.clientUpdatedAt } });
+          else await Transfer.deleteOne({ _id: saved!._id });
+          return tooMany();
+        }
+      }
       return sendSuccess(res, dto(saved), 'Saved');
     } catch (e) {
       logger.warn('transfer save failed', { message: (e as Error)?.message });
