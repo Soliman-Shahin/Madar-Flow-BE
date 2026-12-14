@@ -527,7 +527,7 @@ const updateMe = async (
       if (!Array.isArray(rows) || rows.length > 20) {
         return bad('Invalid salary details');
       }
-      for (const row of rows as Array<{ label?: unknown; amount?: unknown }>) {
+      for (const row of rows as Array<{ label?: unknown; amount?: unknown; accountId?: unknown }>) {
         if (
           typeof row?.label !== 'string' ||
           !row.label.trim() ||
@@ -537,6 +537,15 @@ const updateMe = async (
           row.amount < 0
         ) {
           return bad('Invalid salary details');
+        }
+        // an account is referenced by its client id; empty or null means "not linked"
+        if (row.accountId === null || row.accountId === '') {
+          delete row.accountId;
+        } else if (
+          row.accountId !== undefined &&
+          (typeof row.accountId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(row.accountId))
+        ) {
+          return bad('Invalid account for this income');
         }
       }
     }
