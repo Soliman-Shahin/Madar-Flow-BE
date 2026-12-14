@@ -124,7 +124,8 @@ interface UserDocument extends Document {
   // Optional profile fields
   fullName?: string;
   phone?: string;
-  salary?: Array<{ label: string; amount: number }>;
+  /** `accountId`: the person's account (its clientId) this income lands in. */
+  salary?: Array<{ label: string; amount: number; accountId?: string }>;
   currency?: string;
   emailVerified?: boolean;
   termsAcceptedAt?: Date;
@@ -196,6 +197,8 @@ const UserSchema = new Schema<UserDocument>(
         {
           label: { type: String, required: true, trim: true },
           amount: { type: Number, required: true, min: 0 },
+          // the account (by its clientId) this income lands in; absent = not linked
+          accountId: { type: String, maxlength: 64 },
         },
         { _id: false }
       ),

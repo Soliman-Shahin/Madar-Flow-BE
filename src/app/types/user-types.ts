@@ -20,7 +20,7 @@ export interface UserUpdatePayload {
   username?: string;
   fullName?: string;
   phone?: string;
-  salary?: Array<{ label: string; amount: number }> | number;
+  salary?: Array<{ label: string; amount: number; accountId?: string }> | number;
   currency?: string;
   image?: string;
 }
@@ -34,7 +34,7 @@ export interface UserResponse {
   username?: string;
   fullName?: string;
   phone?: string;
-  salary?: Array<{ label: string; amount: number }>;
+  salary?: Array<{ label: string; amount: number; accountId?: string }>;
   currency?: string;
   image?: string;
   signupType: 'normal' | 'google' | 'facebook';
