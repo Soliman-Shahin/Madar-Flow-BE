@@ -6,6 +6,7 @@ import { Types } from 'mongoose';
 import {
   Account,
   Transfer,
+  Budget,
   Asset,
   AuditLog,
   BiometricCredential,
@@ -208,6 +209,7 @@ export class AccountDeletionService {
         StoredReceipt.deleteMany({ user: userId }),
         Account.deleteMany({ user: userId }),
         Transfer.deleteMany({ user: userId }),
+        Budget.deleteMany({ user: userId }),
         Asset.deleteMany({ user: userId }),
         Subscription.deleteMany({ user: userId }),
         SyncOperation.deleteMany({ user: userId }),

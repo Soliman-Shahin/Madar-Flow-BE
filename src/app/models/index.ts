@@ -19,3 +19,4 @@ export * from './stored-receipt.model';
 export * from './asset.model';
 export * from './account.model';
 export * from './transfer.model';
+export * from './budget.model';
