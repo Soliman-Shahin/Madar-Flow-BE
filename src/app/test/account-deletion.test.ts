@@ -5,6 +5,7 @@ import { Types } from 'mongoose';
 import {
   Account,
   Asset,
+  Budget,
   AuditLog,
   Category,
   DevicePushToken,
@@ -65,6 +66,14 @@ async function seedOwnedData(userId: Types.ObjectId) {
     clientId: `account-${userId}`,
     name: 'Cash',
     kind: 'cash',
+    currency: 'EGP',
+    clientUpdatedAt: new Date(),
+  });
+  await Budget.create({
+    user: userId,
+    clientId: 'b_overall',
+    scope: 'overall',
+    amount: 1000,
     currency: 'EGP',
     clientUpdatedAt: new Date(),
   });
@@ -150,6 +159,7 @@ describe('Self-service account deletion', () => {
     expect(await Category.countDocuments({ user: user._id })).toBe(0);
     expect(await Account.countDocuments({ user: user._id })).toBe(0);
     expect(await Asset.countDocuments({ user: user._id })).toBe(0);
+    expect(await Budget.countDocuments({ user: user._id })).toBe(0);
     expect(await DevicePushToken.countDocuments({ userId: user._id })).toBe(0);
 
     const logs = await AuditLog.find({ actorId: user._id.toString() }).lean();
@@ -160,6 +170,7 @@ describe('Self-service account deletion', () => {
     expect(await Expense.countDocuments({ user: other.user._id })).toBe(1);
     expect(await Account.countDocuments({ user: other.user._id })).toBe(1);
     expect(await Asset.countDocuments({ user: other.user._id })).toBe(1);
+    expect(await Budget.countDocuments({ user: other.user._id })).toBe(1);
     expect(
       await DevicePushToken.countDocuments({ userId: other.user._id })
     ).toBe(1);
