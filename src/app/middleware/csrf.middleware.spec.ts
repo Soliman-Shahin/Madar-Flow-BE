@@ -133,4 +133,28 @@ describe('conditionalCsrfProtection', () => {
     const res = await request(app).post('/v1/user/login/').send({});
     expect(res.status).toBe(200);
   });
+
+  it('lets password sign-in through even when a stale refresh cookie is present', async () => {
+    const res = await request(app)
+      .post('/v1/user/login')
+      .set('Cookie', 'mf_refresh=stale-refresh-credential')
+      .send({});
+    expect(res.status).toBe(200);
+  });
+
+  it('still requires a token to refresh with a refresh cookie', async () => {
+    const res = await request(app)
+      .post('/v1/user/refresh-token')
+      .set('Cookie', 'mf_refresh=synthetic-refresh-credential')
+      .send({});
+    expect(res.status).toBe(403);
+  });
+
+  it('still requires a token on refresh with a trailing slash and a refresh cookie', async () => {
+    const res = await request(app)
+      .post('/v1/user/refresh-token/')
+      .set('Cookie', 'mf_refresh=synthetic-refresh-credential')
+      .send({});
+    expect(res.status).toBe(403);
+  });
 });

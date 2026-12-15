@@ -35,6 +35,37 @@ async function session() {
 }
 
 describe('AUTH.1 session contract', () => {
+  it('password login ignores an ambient refresh cookie: no cookie is set and tokens stay in the body', async () => {
+    const user = await account();
+    const res = await request(app)
+      .post('/v1/user/login')
+      .set('Cookie', 'mf_refresh=stale-refresh-credential')
+      .send({
+        data: encryptCryptoJS({
+          email: user.email,
+          password: 'Testing-Password-42!',
+        }),
+      });
+    expect(res.status).toBe(200);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(res.body.data.refreshToken).toEqual(expect.any(String));
+  });
+
+  it('password login sets the refresh cookie only when the client asks for cookie transport', async () => {
+    const user = await account();
+    const res = await request(app)
+      .post('/v1/user/login')
+      .set('X-Auth-Transport', 'cookie')
+      .send({
+        data: encryptCryptoJS({
+          email: user.email,
+          password: 'Testing-Password-42!',
+        }),
+      });
+    expect(res.status).toBe(200);
+    expect(String(res.headers['set-cookie'])).toContain('mf_refresh=');
+    expect(res.body.data.refreshToken).toBeUndefined();
+  });
   it('password login stores only a hash and issues a one-hour JWT', async () => {
     const user = await account();
     const res = await request(app)
@@ -374,7 +405,11 @@ describe('AUTH.1 session contract', () => {
     // Make the order of activity unambiguous: oldest < newest.
     await User.updateOne(
       { _id: user._id, 'sessions.device': 'Firefox on Linux' },
-      { $set: { 'sessions.$.lastAuthenticatedAt': new Date(Date.now() - 60000) } }
+      {
+        $set: {
+          'sessions.$.lastAuthenticatedAt': new Date(Date.now() - 60000),
+        },
+      }
     );
     void oldest;
     void newest;

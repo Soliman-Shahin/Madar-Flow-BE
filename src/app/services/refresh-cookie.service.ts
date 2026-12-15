@@ -8,6 +8,15 @@ function refreshCookiePath(req: Request): string {
   return REFRESH_COOKIE_PATHS.has(requested) ? requested : '/v1/user';
 }
 
+/**
+ * Sign-in paths set the cookie only when the client asks for it with this header. A cross-site
+ * form cannot send a custom header, so it cannot swap the visitor's session through the ambient
+ * cookie (login CSRF). Refresh and logout also accept the cookie itself; they are CSRF-checked.
+ */
+export function asksForCookieTransport(req: Request): boolean {
+  return req.get('x-auth-transport') === 'cookie';
+}
+
 export function usesHttpOnlyRefreshCookie(req: Request): boolean {
   return (
     req.get('x-auth-transport') === 'cookie' ||
