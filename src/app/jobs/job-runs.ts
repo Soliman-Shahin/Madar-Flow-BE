@@ -1,4 +1,5 @@
 import logger from '../services/logger.service';
+import { JobTick } from '../models/job-tick.model';
 
 /**
  * In-process scheduler health registry.
@@ -37,6 +38,29 @@ function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;
   return 'unknown error';
+}
+
+/** The minute a cron tick belongs to. Every instance that fires the same tick gets the same value. */
+export function tickSlot(at: Date = new Date()): Date {
+  return new Date(Math.floor(at.getTime() / 60_000) * 60_000);
+}
+
+/**
+ * True for the one instance that gets to run this tick of the job. Others see a duplicate-key
+ * error and skip, so a second server never repeats the same work.
+ * shortcut: a job that is meant to run more often than once a minute needs a finer slot.
+ */
+export async function claimJobTick(
+  name: string,
+  at: Date = new Date()
+): Promise<boolean> {
+  try {
+    await JobTick.create({ name, slot: tickSlot(at) });
+    return true;
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) return false;
+    throw error;
+  }
 }
 
 class JobRunRegistry {
@@ -81,8 +105,22 @@ class JobRunRegistry {
   async track<T>(name: string, task: () => Promise<T>): Promise<T | undefined> {
     const state = this.ensure(name);
     if (state.running) return undefined;
-    const startedAt = new Date();
     state.running = true;
+    try {
+      if (!(await claimJobTick(name))) {
+        state.running = false;
+        logger.info(`[JobRuns] ${name} skipped: another instance runs this tick`);
+        return undefined;
+      }
+    } catch (error) {
+      state.running = false;
+      state.status = 'failed';
+      state.failures += 1;
+      state.lastError = errorMessage(error);
+      logger.error(`[JobRuns] ${name} could not claim its tick`, error as Error);
+      return undefined;
+    }
+    const startedAt = new Date();
     state.status = 'running';
     state.failedThisRun = false;
     state.lastStartedAt = startedAt.toISOString();
