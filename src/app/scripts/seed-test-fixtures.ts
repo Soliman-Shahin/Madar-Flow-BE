@@ -43,22 +43,24 @@ const ACCOUNTS: Array<{
     plan: PlanSlug.Premium,
     currency: 'EGP',
   },
+  // Staff accounts are Premium (unlimited devices): e2e signs in through the UI and the API at
+  // once, and the Free plan's one-device limit would end the UI session.
   {
     name: 'qa-moderator',
     role: UserRole.Moderator,
-    plan: PlanSlug.Free,
+    plan: PlanSlug.Premium,
     currency: 'EGP',
   },
   {
     name: 'qa-admin',
     role: UserRole.Admin,
-    plan: PlanSlug.Free,
+    plan: PlanSlug.Premium,
     currency: 'EGP',
   },
   {
     name: 'qa-superadmin',
     role: UserRole.SuperAdmin,
-    plan: PlanSlug.Free,
+    plan: PlanSlug.Premium,
     currency: 'EGP',
   },
   // No currency on purpose: exercises the first-sign-in currency prompt.

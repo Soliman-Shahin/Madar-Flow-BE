@@ -334,18 +334,16 @@ export class PlanService {
       if (max === null) return;
       const used = await this.getAutoCapturedThisMonth(userId);
       if (used >= max) {
-        throw new PlanLimitError(
-          'autoCaptured',
-          used,
-          max,
-          context.planSlug
-        );
+        throw new PlanLimitError('autoCaptured', used, max, context.planSlug);
       }
       return;
     }
 
     const { maxTransactionsPerMonth } = context.limits;
     if (maxTransactionsPerMonth === null) return;
+
+    // shortcut: count-then-save is not atomic. Parallel requests at the limit can overshoot it by
+    // the number in flight. Fix with an atomic per-user, per-month counter if exact quotas matter.
 
     const count = await this.getTransactionsThisMonth(userId);
     if (count >= maxTransactionsPerMonth) {

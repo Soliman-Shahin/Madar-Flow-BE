@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import csrf from 'csurf';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
 /**
  * CSRF Protection Middleware
@@ -8,24 +8,66 @@ import csrf from 'csurf';
  * API routes using Bearer tokens are exempt as they have built-in CSRF protection.
  *
  * IMPORTANT: This middleware should NOT be applied to:
- * - OAuth callback routes (/auth/google/callback, /auth/facebook/callback)
+ * - OAuth callback routes (/auth/google/callback)
  * - API routes using JWT Bearer tokens
  * - Mobile app endpoints
  */
 
-// Create CSRF protection middleware
 const csrfCookiePath = (req: Request) =>
   req.get('x-auth-cookie-path') === '/api/v1/user' ? '/api/v1' : '/v1';
 
-const runCsrfProtection = (req: Request, res: Response, next: NextFunction) =>
-  csrf({
-    cookie: {
+const CSRF_COOKIE = '_csrf';
+const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+const TOKEN_HEADERS = [
+  'x-csrf-token',
+  'x-xsrf-token',
+  'csrf-token',
+  'xsrf-token',
+];
+
+// Double-submit tokens: the secret lives in an HttpOnly cookie, the client
+// sends back a token derived from it in a header. A page on another site can
+// neither read the cookie nor build a matching token.
+const signToken = (secret: string, salt: string) =>
+  `${salt}.${createHmac('sha256', secret).update(salt).digest('base64url')}`;
+
+const isValidToken = (secret: string, token: unknown): boolean => {
+  if (typeof token !== 'string') return false;
+  const salt = token.split('.')[0];
+  if (!salt) return false;
+  const expected = Buffer.from(signToken(secret, salt));
+  const given = Buffer.from(token);
+  return (
+    expected.length === given.length &&
+    timingSafeEqual(new Uint8Array(expected), new Uint8Array(given))
+  );
+};
+
+const runCsrfProtection = (req: Request, res: Response, next: NextFunction) => {
+  let secret = req.cookies?.[CSRF_COOKIE];
+  if (typeof secret !== 'string' || !secret) {
+    secret = randomBytes(18).toString('base64url');
+    res.cookie(CSRF_COOKIE, secret, {
       httpOnly: true,
       sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       secure: process.env.NODE_ENV === 'production',
       path: csrfCookiePath(req),
-    },
-  })(req, res, next);
+    });
+  }
+  (req as any).csrfToken = () =>
+    signToken(secret, randomBytes(8).toString('base64url'));
+
+  if (SAFE_METHODS.includes(req.method)) return next();
+
+  const given = TOKEN_HEADERS.map((h) => req.headers[h]).find(Boolean);
+  if (isValidToken(secret, given)) return next();
+  next(
+    Object.assign(new Error('invalid csrf token'), {
+      status: 403,
+      code: 'EBADCSRFTOKEN',
+    })
+  );
+};
 
 /**
  * Conditional CSRF middleware
@@ -56,11 +98,9 @@ export const conditionalCsrfProtection = (
   // Skip CSRF for OAuth callbacks
   const exemptPaths = [
     '/v1/user/auth/google/callback',
-    '/v1/user/auth/facebook/callback',
     '/v1/user/auth/google/native',
     '/v1/user/auth/google/exchange',
     '/v1/user/google',
-    '/v1/user/facebook',
     '/v1/user/login',
     // Email sign-up returns tokens in the body (no session cookie), like login.
     '/v1/user/signup',
@@ -70,12 +110,11 @@ export const conditionalCsrfProtection = (
     '/v1/user/password/reset',
     '/v1/user/biometric/signin',
     '/v1/user/refresh-token',
-    '/api-docs',
   ];
 
   if (
     !usesRefreshCookie &&
-    exemptPaths.some((path) => req.path.includes(path))
+    exemptPaths.includes(req.path.replace(/\/+$/, ''))
   ) {
     return next();
   }
@@ -89,16 +128,6 @@ export const conditionalCsrfProtection = (
   runCsrfProtection(req, res, next);
 };
 
-/**
- * CSRF Token endpoint
- * Provides CSRF token to clients that need it
- */
-export const getCsrfToken = (req: Request, res: Response) => {
-  res.json({
-    csrfToken: (req as any).csrfToken?.() || null,
-  });
-};
-
 export const issueCsrfToken = (
   req: Request,
   res: Response,
@@ -108,8 +137,3 @@ export const issueCsrfToken = (
     if (error) return next(error);
     return res.json({ csrfToken: (req as any).csrfToken() });
   });
-
-export default {
-  conditionalCsrfProtection,
-  getCsrfToken,
-};

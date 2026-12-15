@@ -6,6 +6,9 @@ import { sendError } from '../shared/helper';
 import { errorMessageService } from '../services/error-message.service';
 import logger from '../services/logger.service';
 
+// shortcut: express-rate-limit's default store lives in this process's memory. Fine for one server instance; with two or
+// more, each instance counts separately and users get N times the allowance. Move to shared
+// storage (e.g. Redis) before scaling out.
 /**
  * Role-Based Rate Limiting Middleware
  *

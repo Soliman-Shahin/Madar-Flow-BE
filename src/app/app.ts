@@ -73,8 +73,19 @@ function configureExpressApp(): express.Application {
     next();
   });
 
-  app.use(express.json({ limit: '50mb' }));
-  app.use(express.urlencoded({ limit: '50mb', extended: true }));
+  // Small default so anonymous callers (login, signup) cannot make the server
+  // buffer huge bodies. Only routes that carry images or sync batches get more.
+  const jsonDefault = express.json({ limit: '1mb' });
+  const jsonLarge = express.json({ limit: '5mb' });
+  const largeBodyPrefixes = ['/v1/receipts', '/v1/sync', '/v1/vault'];
+  app.use((req, res, next) =>
+    (largeBodyPrefixes.some(
+      (p) => req.path === p || req.path.startsWith(`${p}/`)
+    )
+      ? jsonLarge
+      : jsonDefault)(req, res, next)
+  );
+  app.use(express.urlencoded({ limit: '1mb', extended: true }));
   app.use(cookieParser());
 
   // Sanitize data to prevent NoSQL injection
@@ -99,15 +110,17 @@ function configureExpressApp(): express.Application {
 
   // Sync middleware is scoped to /v1/sync/* routes only (see routes/index.ts)
 
-  // API Documentation (Swagger UI)
-  app.use(
-    '/api-docs',
-    swaggerUi.serve,
-    swaggerUi.setup(swaggerSpec, {
-      customCss: '.swagger-ui .topbar { display: none }',
-      customSiteTitle: `${BRAND.productName} API Docs`,
-    })
-  );
+  // API Documentation (Swagger UI). Not served in production: it lists every route, admin included.
+  if (!isProduction) {
+    app.use(
+      '/api-docs',
+      swaggerUi.serve,
+      swaggerUi.setup(swaggerSpec, {
+        customCss: '.swagger-ui .topbar { display: none }',
+        customSiteTitle: `${BRAND.productName} API Docs`,
+      })
+    );
+  }
 
   // CSRF Protection (conditional - skips Bearer token routes and OAuth)
   app.use(conditionalCsrfProtection);

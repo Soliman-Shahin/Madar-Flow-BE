@@ -91,4 +91,46 @@ describe('conditionalCsrfProtection', () => {
     expect(refreshSecret).toBeDefined();
     expect(res.status).toBe(200);
   });
+
+  it('accepts a mutation with a fresh token and its cookie', async () => {
+    const tokenResponse = await request(app).get('/v1/user/csrf-token');
+    const cookie = tokenResponse.headers['set-cookie'][0].split(';')[0];
+    const res = await request(app)
+      .post('/v1/categories')
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', tokenResponse.body.csrfToken)
+      .send({});
+    expect(res.status).toBe(200);
+  });
+
+  it('rejects a tampered token and a token paired with another secret', async () => {
+    const a = await request(app).get('/v1/user/csrf-token');
+    const b = await request(app).get('/v1/user/csrf-token');
+    const cookieA = a.headers['set-cookie'][0].split(';')[0];
+    const tampered = `${a.body.csrfToken}x`;
+    const first = await request(app)
+      .post('/v1/categories')
+      .set('Cookie', cookieA)
+      .set('X-CSRF-Token', tampered)
+      .send({});
+    const second = await request(app)
+      .post('/v1/categories')
+      .set('Cookie', cookieA)
+      .set('X-CSRF-Token', b.body.csrfToken)
+      .send({});
+    expect(first.status).toBe(403);
+    expect(second.status).toBe(403);
+  });
+
+  it('does not exempt a path that merely contains an exempt path', async () => {
+    const res = await request(app)
+      .post('/v1/categories/v1/user/login')
+      .send({});
+    expect(res.status).toBe(403);
+  });
+
+  it('treats a trailing slash on an exempt path as the same path', async () => {
+    const res = await request(app).post('/v1/user/login/').send({});
+    expect(res.status).toBe(200);
+  });
 });

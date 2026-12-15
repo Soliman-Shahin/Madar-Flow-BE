@@ -109,6 +109,8 @@ export class SyncService {
 
       let entities: any[] = [];
       let totalCount = 0;
+      // Each type is paged separately, so more data exists if any one type has rows past this page.
+      let hasMore = false;
 
       // Fetch Expenses (or Outcomes)
       if (!entityType || entityType === 'expense' || entityType === 'outcome') {
@@ -133,7 +135,9 @@ export class SyncService {
           })),
         ];
 
-        totalCount += await Expense.countDocuments(query);
+        const expenseCount = await Expense.countDocuments(query);
+        totalCount += expenseCount;
+        hasMore = hasMore || offset + limit < expenseCount;
       }
 
       // Fetch Categories
@@ -158,7 +162,9 @@ export class SyncService {
           })),
         ];
 
-        totalCount += await Category.countDocuments(query);
+        const categoryCount = await Category.countDocuments(query);
+        totalCount += categoryCount;
+        hasMore = hasMore || offset + limit < categoryCount;
       }
 
       // Fetch conflicts
@@ -198,7 +204,7 @@ export class SyncService {
         entities,
         conflicts,
         lastSyncTime: new Date(),
-        hasMore: entities.length === limit,
+        hasMore,
         totalCount,
       };
 

@@ -67,7 +67,7 @@ The server defaults to port **3000**. It connects to MongoDB and seeds default p
 | Local URL | Purpose |
 | --- | --- |
 | [http://localhost:3000/v1](http://localhost:3000/v1) | REST API base; append a resource path. |
-| [http://localhost:3000/api-docs](http://localhost:3000/api-docs) | Swagger UI from source annotations. |
+| [http://localhost:3000/api-docs](http://localhost:3000/api-docs) | Swagger UI from source annotations (development only; not served in production). |
 | [http://localhost:3000/health](http://localhost:3000/health) | Basic health check. |
 | [http://localhost:3000/health/ready](http://localhost:3000/health/ready) | Readiness check. |
 

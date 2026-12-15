@@ -35,6 +35,8 @@ const defaultConfig: BruteForceConfig = {
   progressiveDelay: process.env.NODE_ENV === 'production',
 };
 
+// shortcut: counters live in this process's memory. Fine for one server instance; with two or
+// more, attackers get N times the attempts. Move to shared storage (e.g. Redis) before scaling out.
 class BruteForceProtection {
   private ipAttempts: Map<string, FailedAttempt> = new Map();
   private emailAttempts: Map<string, FailedAttempt> = new Map();
