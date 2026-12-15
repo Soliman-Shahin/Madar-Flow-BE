@@ -460,10 +460,13 @@ describe('sync receipt contract', () => {
         { registrationId: registration.receiptId },
         { $set: { updatedAt: new Date(Date.now() - 6 * 60 * 1000) } }
       );
-    await Promise.all([
-      (service as any).ledger.recordObservedFailure(userA, entity),
-      (service as any).ledger.recordObservedFailure(userA, entity),
-    ]);
+    // Eight callers race for one stale row. The old reclaim briefly reopened it, so a late caller
+    // could count an extra attempt.
+    await Promise.all(
+      Array.from({ length: 8 }, () =>
+        (service as any).ledger.recordObservedFailure(userA, entity)
+      )
+    );
     const state = await SyncFailure.findOne({
       registrationId: registration.receiptId,
     });

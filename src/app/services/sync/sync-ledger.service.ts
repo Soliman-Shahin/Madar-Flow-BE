@@ -184,28 +184,31 @@ export class SyncOperationLedger {
         user: new mongoose.Types.ObjectId(userId),
         registrationId: registration.receiptId,
       };
-      let existing = await SyncFailure.findOne(identityFilter).lean();
-      let reclaimed = false;
+      const existing = await SyncFailure.findOne(identityFilter).lean();
       if (
         existing?.terminal &&
         existing.dispatchState === 'dispatching' &&
         existing.updatedAt &&
         Date.now() - new Date(existing.updatedAt).getTime() > 5 * 60 * 1000
       ) {
-        const reclaim = await SyncFailure.updateOne(
-          { _id: existing._id, terminal: true, dispatchState: 'dispatching' },
-          { $set: { terminal: false, dispatchState: 'pending' } }
+        // The dispatcher that held this row died. Take it over by moving `updatedAt` only if it is
+        // still the value we read: one caller wins, the rest stop. The row never leaves
+        // terminal/dispatching, so a late caller cannot count an extra attempt in between.
+        const takeover = await SyncFailure.updateOne(
+          {
+            _id: existing._id,
+            terminal: true,
+            dispatchState: 'dispatching',
+            updatedAt: existing.updatedAt,
+          },
+          { $set: { updatedAt: new Date() } }
         );
-        reclaimed = reclaim.modifiedCount === 1;
-        existing = await SyncFailure.findById(existing._id).lean();
-        if (!reclaimed) return;
-      }
-      if (existing?.terminal && existing.dispatchState !== 'dispatching')
-        return;
-      if (reclaimed && existing) {
+        if (takeover.modifiedCount !== 1) return;
         await this.dispatchRepeatedFailure(userId, existing);
         return;
       }
+      if (existing?.terminal && existing.dispatchState !== 'dispatching')
+        return;
 
       let failure;
       try {
