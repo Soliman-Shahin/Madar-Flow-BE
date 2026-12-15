@@ -1,9 +1,13 @@
 import { Response } from 'express';
 import { sendError, sendSuccess } from '../shared/helper';
 import { CustomRequest } from '../types/custom-request';
-import { REFRESH_REUSE_GRACE_SECONDS, UserService } from '../services/user.service';
+import {
+  REFRESH_REUSE_GRACE_SECONDS,
+  UserService,
+} from '../services/user.service';
 import {
   clearRefreshCookie,
+  asksForCookieTransport,
   setRefreshCookie,
   usesHttpOnlyRefreshCookie,
 } from '../services/refresh-cookie.service';
@@ -111,7 +115,7 @@ const signUp = async (req: CustomRequest, res: Response) => {
     );
     const accessToken = await UserService.generateAccessToken(user, sessionId);
 
-    const cookieAuth = usesHttpOnlyRefreshCookie(req);
+    const cookieAuth = asksForCookieTransport(req);
     if (cookieAuth) setRefreshCookie(req, res, refreshToken);
 
     // Also return tokens in headers for native and legacy client compatibility.
@@ -175,7 +179,7 @@ const login = async (req: CustomRequest, res: Response) => {
         describeDevice(req)
       );
 
-    const cookieAuth = usesHttpOnlyRefreshCookie(req);
+    const cookieAuth = asksForCookieTransport(req);
     if (cookieAuth) setRefreshCookie(req, res, refreshToken);
 
     // Also return tokens in headers for native and legacy client compatibility.
@@ -527,7 +531,11 @@ const updateMe = async (
       if (!Array.isArray(rows) || rows.length > 20) {
         return bad('Invalid salary details');
       }
-      for (const row of rows as Array<{ label?: unknown; amount?: unknown; accountId?: unknown }>) {
+      for (const row of rows as Array<{
+        label?: unknown;
+        amount?: unknown;
+        accountId?: unknown;
+      }>) {
         if (
           typeof row?.label !== 'string' ||
           !row.label.trim() ||
@@ -543,7 +551,8 @@ const updateMe = async (
           delete row.accountId;
         } else if (
           row.accountId !== undefined &&
-          (typeof row.accountId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(row.accountId))
+          (typeof row.accountId !== 'string' ||
+            !/^[A-Za-z0-9_-]{8,64}$/.test(row.accountId))
         ) {
           return bad('Invalid account for this income');
         }

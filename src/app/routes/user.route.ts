@@ -27,8 +27,8 @@ import {
 } from '../controllers';
 import { UserService } from '../services/user.service';
 import {
+  asksForCookieTransport,
   setRefreshCookie,
-  usesHttpOnlyRefreshCookie,
 } from '../services/refresh-cookie.service';
 import { issueCsrfToken } from '../middleware/csrf.middleware';
 import {
@@ -332,7 +332,7 @@ router.post(
         : {}),
     };
 
-    const cookieAuth = usesHttpOnlyRefreshCookie(req);
+    const cookieAuth = asksForCookieTransport(req);
     if (cookieAuth) setRefreshCookie(req, res, refreshToken);
 
     return res.status(200).json({
