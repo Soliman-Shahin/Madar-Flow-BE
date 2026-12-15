@@ -37,7 +37,9 @@ beforeAll(async () => {
   const mongoUri = mongoServer.getUri();
 
   // Connect Mongoose to the in-memory instance
-  await mongoose.connect(mongoUri);
+  // mongodb >= 7.8 loads `os` with a dynamic import(), which jest's CommonJS sandbox cannot run
+  // (the handshake then fails with "Missing required sub-document 'driver'"). Hand it over.
+  await mongoose.connect(mongoUri, { runtimeAdapters: { os: require('os') } });
 });
 
 afterAll(async () => {
