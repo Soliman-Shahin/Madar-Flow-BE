@@ -10,6 +10,13 @@ jest.mock('node-cron', () => ({
   default: { schedule: jest.fn() },
 }));
 
+// A tracked run first claims its cron tick in the database, so the job body starts a moment later.
+async function untilCalled(fn: { mock: { calls: unknown[] } }): Promise<void> {
+  for (let i = 0; i < 200 && fn.mock.calls.length === 0; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 describe('subscription expiry reminder job', () => {
   let job: SubscriptionExpiryReminderJob;
   let callback: (() => void) | undefined;
@@ -111,7 +118,7 @@ describe('subscription expiry reminder job', () => {
     );
     job.start();
     callback!();
-    await new Promise((resolve) => setImmediate(resolve));
+    await untilCalled(processExpiringSubscriptions);
 
     expect(job.isRunning()).toBe(true);
     expect(processExpiringSubscriptions).toHaveBeenCalled();
@@ -129,7 +136,7 @@ describe('subscription expiry reminder job', () => {
 
   it('performs one startup/current-window execution and retains the same-process guard', async () => {
     job.start();
-    await new Promise((resolve) => setImmediate(resolve));
+    await untilCalled(processExpiringSubscriptions);
 
     expect(processExpiringSubscriptions).toHaveBeenCalledTimes(1);
     expect(processExpiringSubscriptions.mock.calls[0][0]).toBeInstanceOf(Date);

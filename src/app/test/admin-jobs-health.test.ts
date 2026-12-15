@@ -2,7 +2,8 @@ import express from 'express';
 import request from 'supertest';
 import { User } from '../models/user.model';
 import adminRoutes from '../routes/admin.route';
-import { jobRuns } from '../jobs/job-runs';
+import { JobTick } from '../models/job-tick.model';
+import { claimJobTick, jobRuns, tickSlot } from '../jobs/job-runs';
 // Importing a job module mirrors server startup: the cron schedule registers itself.
 import { SESSION_CLEANUP_CRON } from '../jobs/session-cleanup.job';
 
@@ -122,5 +123,39 @@ describe('Scheduled job health', () => {
 
     jobRuns.markScheduled('sessionCleanup', false);
     expect(job('sessionCleanup')?.scheduled).toBe(false);
+  });
+});
+
+describe('One run per cron tick across instances', () => {
+  it('lets exactly one of several racing instances claim a tick', async () => {
+    const at = new Date('2026-12-15T03:00:00.250Z');
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => claimJobTick('unitRace', at))
+    );
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await JobTick.countDocuments({ name: 'unitRace' })).toBe(1);
+  });
+
+  it('claims again on the next minute and per job name', async () => {
+    const at = new Date('2026-12-15T03:00:10Z');
+    expect(await claimJobTick('unitSlotA', at)).toBe(true);
+    expect(await claimJobTick('unitSlotA', new Date('2026-12-15T03:00:50Z'))).toBe(false);
+    expect(await claimJobTick('unitSlotA', new Date('2026-12-15T03:01:00Z'))).toBe(true);
+    expect(await claimJobTick('unitSlotB', at)).toBe(true);
+  });
+
+  it('skips the work when another instance already took this tick', async () => {
+    await JobTick.create({ name: 'unitTaken', slot: tickSlot() });
+    const task = jest.fn(async () => 1);
+
+    expect(await jobRuns.track('unitTaken', task)).toBeUndefined();
+
+    expect(task).not.toHaveBeenCalled();
+    expect(job('unitTaken')).toMatchObject({
+      status: 'idle',
+      runs: 0,
+      failures: 0,
+      running: false,
+    });
   });
 });
