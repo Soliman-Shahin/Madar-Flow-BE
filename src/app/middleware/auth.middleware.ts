@@ -37,24 +37,19 @@ export const verifySession = async (
     req.userObject = user;
     req.refreshToken = refreshToken;
 
-    const isSessionValid = user.sessions.some(
-      (session: any) =>
-        session.token ===
-          crypto.createHash('sha256').update(refreshToken).digest('hex') &&
-        !User.hasRefreshTokenExpired(session.expiresAt)
+    const tokenHash = crypto
+      .createHash('sha256')
+      .update(refreshToken)
+      .digest('hex');
+    const session = user.sessions.find(
+      (s: any) =>
+        s.token === tokenHash && !User.hasRefreshTokenExpired(s.expiresAt)
     );
-
-    if (isSessionValid) {
-      req.sessionId = user.sessions.find(
-        (session: any) =>
-          session.token ===
-            crypto.createHash('sha256').update(refreshToken).digest('hex') &&
-          !User.hasRefreshTokenExpired(session.expiresAt)
-      )?.sessionId;
-      next();
-    } else {
+    if (!session) {
       throw new Error('Refresh token has expired or the session is invalid');
     }
+    req.sessionId = session.sessionId;
+    next();
   } catch {
     sendError(res, 'Invalid or expired session', 401, 'SESSION_INVALID');
   }

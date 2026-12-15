@@ -34,6 +34,31 @@ describe('authoritative sync concurrency', () => {
     return { category, expense };
   }
 
+  it('pull reports hasMore when any one type has rows past the page', async () => {
+    const category = await Category.create({
+      title: 'Paging',
+      icon: 'folder',
+      color: '#123456',
+      user: userId,
+      _version: 1,
+    });
+    await Expense.insertMany(
+      Array.from({ length: 60 }, (_, i) => ({
+        description: `e${i}`,
+        amount: 1,
+        category: category._id,
+        date: new Date(),
+        user: userId,
+        _version: 1,
+      }))
+    );
+    const sync = new SyncService();
+    const first = await sync.pullData(userId, { limit: 50, offset: 0 });
+    expect(first.hasMore).toBe(true);
+    const last = await sync.pullData(userId, { limit: 50, offset: 50 });
+    expect(last.hasMore).toBe(false);
+  });
+
   it('accepts a current update and advances the authoritative server revision', async () => {
     const { expense } = await seedExpense();
     const result = await new SyncService().pushData(userId, [

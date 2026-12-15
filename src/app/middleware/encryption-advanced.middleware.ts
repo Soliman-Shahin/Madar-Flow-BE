@@ -43,7 +43,6 @@ const defaultOptions: EncryptionOptions = {
     '/v1/user/logout',
     '/v1/user/me',
     '/v1/user/auth/google/native',
-    '/v1/user/auth/facebook/native',
     '/v1/expenses',
     '/v1/categories',
   ],

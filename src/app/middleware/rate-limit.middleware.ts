@@ -29,6 +29,9 @@ interface RateLimitStore {
   };
 }
 
+// shortcut: counters live in this process's memory. Fine for one server instance; with two or
+// more, each instance counts separately and users get N times the allowance. Move to shared
+// storage (e.g. Redis) before scaling out.
 class RateLimiter {
   private store: RateLimitStore = {};
   private config: RateLimitConfig;
