@@ -27,6 +27,7 @@ import {
   UserRole,
 } from '../models';
 import { AuditAction } from '../models/audit-log.model';
+import { ReceiptScanUsage } from '../models/receipt-scan-usage.model';
 import { SyncFailure } from '../models/sync-failure.model';
 import { SyncRegistration } from '../models/sync-registration.model';
 import { auditLogService } from './audit-log.service';
@@ -207,6 +208,7 @@ export class AccountDeletionService {
         Expense.deleteMany({ user: userId }),
         Category.deleteMany({ user: userId }),
         StoredReceipt.deleteMany({ user: userId }),
+        ReceiptScanUsage.deleteMany({ user: userId }),
         Account.deleteMany({ user: userId }),
         Transfer.deleteMany({ user: userId }),
         Budget.deleteMany({ user: userId }),

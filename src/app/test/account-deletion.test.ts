@@ -14,6 +14,7 @@ import {
   UserRole,
 } from '../models';
 import { AuditAction } from '../models/audit-log.model';
+import { ReceiptScanUsage } from '../models/receipt-scan-usage.model';
 import userRoutes from '../routes/user.route';
 import { advancedEncryptionMiddleware } from '../middleware/encryption-advanced.middleware';
 import { encryptCryptoJS } from '../shared/encryption-cryptojs-compat';
@@ -88,6 +89,7 @@ async function seedOwnedData(userId: Types.ObjectId) {
     details: { currentValue: 100 },
     clientUpdatedAt: new Date(),
   });
+  await ReceiptScanUsage.create({ user: userId, month: '2026-12', count: 3 });
   await DevicePushToken.create({
     userId,
     deviceId: 'device-1',
@@ -160,6 +162,7 @@ describe('Self-service account deletion', () => {
     expect(await Account.countDocuments({ user: user._id })).toBe(0);
     expect(await Asset.countDocuments({ user: user._id })).toBe(0);
     expect(await Budget.countDocuments({ user: user._id })).toBe(0);
+    expect(await ReceiptScanUsage.countDocuments({ user: user._id })).toBe(0);
     expect(await DevicePushToken.countDocuments({ userId: user._id })).toBe(0);
 
     const logs = await AuditLog.find({ actorId: user._id.toString() }).lean();
@@ -171,6 +174,9 @@ describe('Self-service account deletion', () => {
     expect(await Account.countDocuments({ user: other.user._id })).toBe(1);
     expect(await Asset.countDocuments({ user: other.user._id })).toBe(1);
     expect(await Budget.countDocuments({ user: other.user._id })).toBe(1);
+    expect(
+      await ReceiptScanUsage.countDocuments({ user: other.user._id })
+    ).toBe(1);
     expect(
       await DevicePushToken.countDocuments({ userId: other.user._id })
     ).toBe(1);
