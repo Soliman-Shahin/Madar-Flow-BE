@@ -1,5 +1,5 @@
 /**
- * Accounts and transfers are kept by edit time: the newer copy wins. The time comes from the
+ * Accounts, transfers, budgets and vault items are kept by edit time: the newer copy wins. The time comes from the
  * phone, so it is never stored later than now: a fast clock would win over every later change
  * made elsewhere.
  */

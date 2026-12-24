@@ -1,10 +1,11 @@
 import request from 'supertest';
 import { configureExpressApp } from '../app';
-import { Account, Transfer, User } from '../models';
+import { Account, Asset, Budget, Plan, Transfer, User } from '../models';
 import { planService } from '../services/plan.service';
+import { PlanSlug } from '../types/plan.types';
 
 /**
- * Accounts and transfers of one person on two phones. A row that comes back after it was
+ * Accounts, transfers, budgets and vault items of one person on two phones. A row that comes back after it was
  * deleted, or stays on one phone only, makes the two phones show different balances.
  */
 const app = configureExpressApp();
@@ -30,6 +31,28 @@ const kinds = {
     updatedAt: ago(60),
     ...over,
   }),
+  budgets: (over: object = {}) => ({
+    scope: 'overall',
+    amount: 500,
+    currency: 'EGP',
+    updatedAt: ago(60),
+    ...over,
+  }),
+  'vault/assets': (over: object = {}) => ({
+    type: 'other',
+    name: 'Watch',
+    details: { currentValue: 90 },
+    purchasedAt: ago(60),
+    cost: { amount: 80, currency: 'EGP' },
+    updatedAt: ago(60),
+    ...over,
+  }),
+};
+const models: Record<keyof typeof kinds, any> = {
+  accounts: Account,
+  transfers: Transfer,
+  budgets: Budget,
+  'vault/assets': Asset,
 };
 
 async function person() {
@@ -50,11 +73,12 @@ async function person() {
 
 beforeEach(() => planService.seedDefaultPlans());
 
-describe.each(['accounts', 'transfers'] as const)(
+describe.each(Object.keys(kinds) as (keyof typeof kinds)[])(
   '%s on two phones',
   (kind) => {
     const body = kinds[kind];
-    const path = `${kind}/shared-row-01`;
+    const path =
+      kind === 'budgets' ? 'budgets/b_overall' : `${kind}/shared-row-01`;
 
     it('a create sent again after the other phone deleted it stays deleted', async () => {
       const { call } = await person();
@@ -92,9 +116,8 @@ describe.each(['accounts', 'transfers'] as const)(
     it('a row stored earlier with a future time can still be edited', async () => {
       const { user, call } = await person();
       await call('put', path).send(body()).expect(200);
-      const Model: any = kind === 'accounts' ? Account : Transfer;
       const future = Date.now() + 7_200_000;
-      await Model.updateOne(
+      await models[kind].updateOne(
         { user: user._id },
         { $set: { clientUpdatedAt: new Date(future) } }
       );
@@ -139,5 +162,54 @@ describe('transfers', () => {
       }))
     );
     expect((await call('get', 'transfers')).body.data).toHaveLength(5001);
+  });
+});
+
+describe('vault items', () => {
+  const item = 'vault/assets/shared-row-01';
+  const body = kinds['vault/assets'];
+
+  it('what was cleared on one phone is cleared for the other', async () => {
+    const { call } = await person();
+    const sold = {
+      status: 'sold',
+      soldAt: ago(50),
+      saleAmount: 99,
+      note: 'to Ali',
+    };
+    await call('put', item).send(body(sold)).expect(200);
+    await call('put', item)
+      .send(body({ updatedAt: ago(30) }))
+      .expect(200);
+    expect((await call('get', 'vault/assets')).body.data[0]).toMatchObject({
+      status: 'held',
+      soldAt: null,
+      saleAmount: null,
+      note: null,
+    });
+  });
+
+  it('one brought back counts against the plan, and so do two saved at once', async () => {
+    const { call } = await person();
+    await Plan.updateOne(
+      { slug: PlanSlug.Free },
+      { $set: { 'limits.maxAssets': 1 } }
+    );
+    await call('put', item).send(body()).expect(200);
+    await call('delete', item).expect(200);
+    const both = await Promise.all(
+      ['other-row-001', 'other-row-002'].map((id) =>
+        call('put', `vault/assets/${id}`).send(body())
+      )
+    );
+    const live = async () => (await call('get', 'vault/usage')).body.data.used;
+    expect(await live()).toBeLessThanOrEqual(1);
+    if (!both.some((r) => r.status === 200))
+      await call('put', 'vault/assets/other-row-001').send(body()).expect(200);
+    const back = await call('put', item).send(
+      body({ updatedAt: new Date(Date.now() + 1000).toISOString() })
+    );
+    expect(back.status).toBe(403);
+    expect(await live()).toBe(1);
   });
 });

@@ -9,6 +9,7 @@ import { sendError, sendSuccess } from '../shared/helper';
 import { assetSchema, clientIdParam } from '../validations/asset.validation';
 import { assetLimitFor } from '../services/asset-limit';
 import { marketPriceService } from '../services/market-price.service';
+import { editTime, softDelete } from '../shared/edit-time';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -53,23 +54,27 @@ router.put(
     const body: z.infer<typeof assetSchema> = parsed.data;
     const existing = await Asset.findOne({ user, clientId: id.data });
 
-    if (!existing) {
-      const ctx = (req as PlanRequest).planContext;
-      const limit = assetLimitFor(ctx?.limits, ctx?.planSlug ?? 'free');
-      if (limit !== null) {
-        const used = await Asset.countDocuments({ user, isDeleted: { $ne: true } });
-        if (used >= limit) {
-          return sendError(res, 'Plan limit reached: vault items', 403, 'PLAN_LIMIT_EXCEEDED', {
-            limitType: 'assets',
-            currentCount: used,
-            maxAllowed: limit,
-            planSlug: ctx?.planSlug ?? 'free',
-          });
-        }
-      }
-    } else if (existing.clientUpdatedAt > body.updatedAt) {
-      // the copy on the server is newer: keep it and tell the phone
+    if (existing && existing.clientUpdatedAt > body.updatedAt) {
+      // newer, or deleted after this edit: keep it and tell the phone
       return sendSuccess(res, dto(existing), 'Server copy is newer');
+    }
+
+    // A new item, or a removed one that is brought back, takes up a place in the plan.
+    const ctx = (req as PlanRequest).planContext;
+    const planSlug = ctx?.planSlug ?? 'free';
+    const limit =
+      !existing || existing.isDeleted ? assetLimitFor(ctx?.limits, planSlug) : null;
+    const countLive = () => Asset.countDocuments({ user, isDeleted: { $ne: true } });
+    const limitError = (used: number) =>
+      sendError(res, 'Plan limit reached: vault items', 403, 'PLAN_LIMIT_EXCEEDED', {
+        limitType: 'assets',
+        currentCount: used,
+        maxAllowed: limit,
+        planSlug,
+      });
+    if (limit !== null) {
+      const used = await countLive();
+      if (used >= limit) return limitError(used);
     }
 
     const fields = {
@@ -80,18 +85,36 @@ router.put(
       costAmount: body.cost.amount,
       costCurrency: body.cost.currency,
       details: body.details,
-      note: body.note,
-      soldAt: body.soldAt,
-      saleAmount: body.saleAmount,
       isDeleted: false,
-      clientUpdatedAt: body.updatedAt,
+      clientUpdatedAt: editTime(body.updatedAt),
     };
+    // The phone leaves out what the person cleared: a missing one has to go, not stay as it was.
+    const optional = { note: body.note, soldAt: body.soldAt, saleAmount: body.saleAmount };
+    const cleared = Object.entries(optional).filter(([, value]) => value === undefined);
     try {
       const saved = await Asset.findOneAndUpdate(
         { user, clientId: id.data },
-        { $set: fields, $setOnInsert: { user, clientId: id.data } },
+        {
+          $set: { ...fields, ...optional },
+          $unset: Object.fromEntries(cleared.map(([key]) => [key, 1])),
+          $setOnInsert: { user, clientId: id.data },
+        },
         { upsert: true, returnDocument: 'after', runValidators: true }
       ).lean();
+
+      // Two saves at the same moment can both pass the check above: count again and undo this one.
+      if (limit !== null) {
+        const usedNow = await countLive();
+        if (usedNow > limit) {
+          if (existing)
+            await Asset.updateOne(
+              { _id: saved!._id },
+              { $set: { isDeleted: true, clientUpdatedAt: existing.clientUpdatedAt } }
+            );
+          else await Asset.deleteOne({ _id: saved!._id });
+          return limitError(usedNow - 1);
+        }
+      }
       return sendSuccess(res, dto(saved), 'Saved');
     } catch (e) {
       logger.warn('vault save failed', { message: (e as Error)?.message });
@@ -105,8 +128,9 @@ router.delete('/assets/:clientId', async (req: Request, res: Response) => {
   const id = clientIdParam.safeParse(req.params.clientId);
   if (!id.success) return sendError(res, 'Invalid id', 400, 'VALIDATION_ERROR');
   await Asset.updateOne(
-    { user: userOf(req), clientId: id.data },
-    { $set: { isDeleted: true, clientUpdatedAt: new Date() } }
+    { user: userOf(req), clientId: id.data, isDeleted: { $ne: true } },
+    softDelete(),
+    { updatePipeline: true }
   );
   return sendSuccess(res, {}, 'Removed');
 });
