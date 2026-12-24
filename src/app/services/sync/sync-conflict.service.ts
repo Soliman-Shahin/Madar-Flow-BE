@@ -4,6 +4,7 @@ import { Expense } from '../../models/expense.model';
 import { Category } from '../../models/category.model';
 import { ConflictResolution, SyncConflict } from '../../models/sync.model';
 import mongoose from 'mongoose';
+import { assertOwnsCategory } from '../../shared/ownership';
 
 export interface ConflictResolutionRequest {
   conflictId?: string;
@@ -83,6 +84,22 @@ export class SyncConflictService {
           resolution: 'resolved',
         };
       }
+      let resolvedData: any;
+
+      if (resolution === 'local') {
+        resolvedData = conflict.localData;
+      } else if (resolution === 'merge') {
+        if (
+          !mergedData ||
+          typeof mergedData !== 'object' ||
+          Array.isArray(mergedData)
+        )
+          throw new Error('Merged data is required');
+        resolvedData = mergedData;
+      }
+      if (Model === Expense)
+        await assertOwnsCategory(resolvedData?.category, userId);
+
       const claimed = await SyncConflict.findOneAndUpdate(
         {
           _id: conflict._id,
@@ -105,20 +122,6 @@ export class SyncConflictService {
       const expectedVersion = Number(conflict.serverData?._version);
       if (!Number.isInteger(expectedVersion))
         throw new Error('Conflict revision is invalid');
-
-      let resolvedData: any;
-
-      if (resolution === 'local') {
-        resolvedData = conflict.localData;
-      } else if (resolution === 'merge') {
-        if (
-          !mergedData ||
-          typeof mergedData !== 'object' ||
-          Array.isArray(mergedData)
-        )
-          throw new Error('Merged data is required');
-        resolvedData = mergedData;
-      }
 
       const {
         _id: ignoredId,
@@ -167,8 +170,26 @@ export class SyncConflictService {
                   $unset: { _conflictData: 1 },
                 }
               );
-      if (updateResult.matchedCount !== 1)
+      if (updateResult.matchedCount !== 1) {
+        // Changed again since the conflict was found. Show the user what is there now and
+        // let them choose again; without this the conflict could never be resolved.
+        const current = await Model.findOne({
+          _id: entityId,
+          user: userObjectId,
+        }).lean();
+        await SyncConflict.updateOne(
+          {
+            _id: conflict._id,
+            user: userObjectId,
+            resolvedAt: { $exists: false },
+          },
+          {
+            $set: { serverData: current },
+            $unset: { resolutionState: 1, claimedResolution: 1 },
+          }
+        );
         throw new Error('SYNC_CONFLICT_STALE_RESOLUTION');
+      }
       await SyncConflict.updateOne(
         {
           _id: conflict._id,
@@ -223,28 +244,23 @@ export class SyncConflictService {
     }
   }
 
+  /** Throws on failure: an empty list tells the device that its conflicts were settled. */
   async getConflicts(userId: string): Promise<any[]> {
-    try {
-      const userObjectId = new mongoose.Types.ObjectId(userId);
-      const conflicts = await SyncConflict.find({
-        user: userObjectId,
-        resolvedAt: { $exists: false },
-      })
-        .sort({ detectedAt: -1 })
-        .limit(50)
-        .lean();
+    const conflicts = await SyncConflict.find({
+      user: new mongoose.Types.ObjectId(userId),
+      resolvedAt: { $exists: false },
+    })
+      .sort({ detectedAt: -1 })
+      .limit(50)
+      .lean();
 
-      return conflicts.map((conflict: any) => ({
-        conflictId: String(conflict._id),
-        entityId: conflict.entityId,
-        entityType: conflict.entityType,
-        localData: conflict.localData,
-        serverData: conflict.serverData,
-        timestamp: conflict.detectedAt,
-      }));
-    } catch (error) {
-      logger.error('❌ [SYNC] Get conflicts error:', error as Error);
-      return [];
-    }
+    return conflicts.map((conflict: any) => ({
+      conflictId: String(conflict._id),
+      entityId: conflict.entityId,
+      entityType: conflict.entityType,
+      localData: conflict.localData,
+      serverData: conflict.serverData,
+      timestamp: conflict.detectedAt,
+    }));
   }
 }

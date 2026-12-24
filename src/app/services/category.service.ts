@@ -6,6 +6,7 @@ import { AuditAction } from '../models/audit-log.model';
 import logger from './logger.service';
 import { safeSearchPattern, safeSortField } from '../shared/search';
 import { auditAndNotifyStaff } from './audit-notifier.service';
+import { revisionUpdate } from '../shared/revision';
 
 export class CategoryService {
   static clearUserCategoryCache(userId: string) {
@@ -100,22 +101,12 @@ export class CategoryService {
     userId: string,
     req?: Request
   ) {
-    const category = await Category.findOne({ _id: id, user: userId });
-    if (!category) return null;
-
-    const currentVersion = category._version || 0;
-
     const updated = await Category.findOneAndUpdate(
-      { _id: id, user: userId },
-      {
-        ...data,
-        modified: new Date(),
-        _syncStatus: 'synced',
-        _lastModified: new Date(),
-        _version: currentVersion + 1,
-      },
+      { _id: id, user: userId, _isDeleted: { $ne: true } },
+      revisionUpdate(data, { modified: new Date() }),
       { returnDocument: 'after' }
     );
+    if (!updated) return null;
     this.clearUserCategoryCache(userId);
 
     await auditAndNotifyStaff({
@@ -150,11 +141,7 @@ export class CategoryService {
     // Soft delete for sync purposes
     const deleted = await Category.findOneAndUpdate(
       { _id: id, user: userId },
-      {
-        _isDeleted: true,
-        _syncStatus: 'synced',
-        _lastModified: new Date(),
-      },
+      revisionUpdate({}, { _isDeleted: true }),
       { returnDocument: 'after' }
     );
     this.clearUserCategoryCache(userId);

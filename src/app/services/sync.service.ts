@@ -72,6 +72,9 @@ export class SyncService {
    */
   async pullData(userId: string, request: SyncRequest): Promise<SyncResponse> {
     const { lastSyncTime, entityType, limit = 50, offset = 0 } = request;
+    // Taken before the queries, with a margin for writes still in flight: a change
+    // made while this runs comes with the next pull instead of being skipped.
+    const syncedUpTo = new Date(Date.now() - 5000);
 
     logger.info('📥 [SYNC] Pull request:', {
       userId,
@@ -118,7 +121,7 @@ export class SyncService {
 
         const expenses = await Expense.find(query)
           .populate('category', 'title icon color type')
-          .sort({ _lastModified: -1, updatedAt: -1 })
+          .sort({ _lastModified: -1, updatedAt: -1, _id: -1 })
           .limit(limit)
           .skip(offset)
           .lean()
@@ -145,7 +148,7 @@ export class SyncService {
         logger.info('📁 [SYNC] Fetching categories...');
 
         const categories = await Category.find(query)
-          .sort({ _lastModified: -1, updatedAt: -1 })
+          .sort({ _lastModified: -1, updatedAt: -1, _id: -1 })
           .limit(limit)
           .skip(offset)
           .lean()
@@ -175,7 +178,7 @@ export class SyncService {
       // Update sync metadata
       try {
         await this.updateSyncMetadata(userId, {
-          lastSyncTime: new Date(),
+          lastSyncTime: syncedUpTo,
           totalEntities: totalCount,
           pendingCount: 0,
           conflictCount: conflicts.length,
@@ -203,7 +206,7 @@ export class SyncService {
       const response: SyncResponse = {
         entities,
         conflicts,
-        lastSyncTime: new Date(),
+        lastSyncTime: syncedUpTo,
         hasMore,
         totalCount,
       };
@@ -269,16 +272,8 @@ export class SyncService {
             ['UPDATE', 'DELETE'].includes(requestedOperationType)
           ) {
             const result = await this.processEntity(userId, entity, idMap);
-            if (result.conflict) {
-              conflicts.push(result.entity);
-              const conflictId = await this.recordConflict(
-                userId,
-                result.entity
-              );
-              result.entity.conflictId = conflictId;
-            } else {
-              throw new Error('SYNC_REGISTRATION_REQUIRED');
-            }
+            if (!result.conflict) throw new Error('SYNC_REGISTRATION_REQUIRED');
+            await this.reportConflict(userId, result.entity, conflicts);
             continue;
           }
           processingEntity = registration
@@ -286,6 +281,12 @@ export class SyncService {
             : entity;
           if (registration)
             receipts[registration.clientOperationId] = registration.receiptId;
+          // The device never got the answer to this exact operation: repeat the
+          // answer, not the change (another device may have edited it since).
+          if (registration?.state === 'completed') {
+            await this.mapCreatedId(userId, entity, idMap);
+            continue;
+          }
           const result = await this.processEntity(
             userId,
             processingEntity,
@@ -293,12 +294,7 @@ export class SyncService {
           );
 
           if (result.conflict) {
-            conflicts.push(result.entity);
-            const conflictId = await this.recordConflict(userId, result.entity);
-            result.entity.conflictId = conflictId;
-            logger.info(
-              `⚠️ [SYNC] Conflict detected for ${entity._entityType}:${entity._id}`
-            );
+            await this.reportConflict(userId, result.entity, conflicts);
           } else {
             await this.ledger.clearObservedFailure(userId, processingEntity);
             processed++;
@@ -337,7 +333,41 @@ export class SyncService {
     }
   }
 
-  private async recordConflict(userId: string, conflict: any): Promise<string> {
+  /** Id mapping of a create that was already applied by an earlier attempt. */
+  private async mapCreatedId(
+    userId: string,
+    entity: any,
+    idMap: Map<string, string>
+  ): Promise<void> {
+    if (entity._operationType !== 'CREATE') return;
+    const clientId = String(entity._clientId || entity._id);
+    const Model: any = entity._entityType === 'category' ? Category : Expense;
+    const created = await Model.findOne({ user: userId, _clientId: clientId })
+      .select('_id')
+      .lean();
+    if (created) idMap.set(clientId, String(created._id));
+  }
+
+  /** Adds the conflict to the answer, unless the user already settled it. */
+  private async reportConflict(
+    userId: string,
+    conflict: any,
+    conflicts: any[]
+  ): Promise<void> {
+    const conflictId = await this.recordConflict(userId, conflict);
+    if (!conflictId) return;
+    conflict.conflictId = conflictId;
+    conflicts.push(conflict);
+    logger.info(
+      `⚠️ [SYNC] Conflict detected for ${conflict._entityType}:${conflict._id}`
+    );
+  }
+
+  /** Returns null when this same operation's conflict was already resolved. */
+  private async recordConflict(
+    userId: string,
+    conflict: any
+  ): Promise<string | null> {
     const entityType = String(conflict._entityType || 'unknown');
     const entityId = String(conflict._id || conflict._clientId || 'unknown');
     const localVersion = String(
@@ -348,7 +378,20 @@ export class SyncService {
         conflict._conflictData?._lastModified ||
         'unknown'
     );
-    const dedupeKey = `${userId}:${entityType}:${entityId}:${localVersion}:${serverVersion}`;
+    // One conflict per device operation. The versions alone are the same for two
+    // different edits, so the later edit would hide behind the earlier conflict.
+    const operationId = conflict._operationId;
+    const dedupeKey = `${userId}:${entityType}:${entityId}:${operationId || `${localVersion}:${serverVersion}`}`;
+    // The device edited an item that was waiting for review: only its last edit counts.
+    if (mongoose.Types.ObjectId.isValid(conflict._supersedesConflictId)) {
+      await SyncConflict.deleteOne({
+        _id: String(conflict._supersedesConflictId),
+        user: userId,
+        entityType,
+        entityId,
+        resolvedAt: { $exists: false },
+      });
+    }
     let record;
     try {
       record = await SyncConflict.findOneAndUpdate(
@@ -375,7 +418,8 @@ export class SyncService {
       }
       throw error;
     }
-    if (record) return String(record._id);
+    if (record)
+      return operationId && record.resolvedAt ? null : String(record._id);
     await NotificationService.dispatchUserEvent({
       userId,
       event: 'sync.conflict',
@@ -422,8 +466,19 @@ export class SyncService {
         typeof entityData.category === 'string' &&
         entityData.category.startsWith('offline_')
       ) {
-        if (idMap.has(entityData.category)) {
-          entityData.category = idMap.get(entityData.category);
+        // Created in this batch, or by an earlier one.
+        const createdId =
+          idMap.get(entityData.category) ??
+          (
+            await Category.findOne({
+              user: userId,
+              _clientId: entityData.category,
+            }).lean()
+          )?._id;
+        if (createdId) {
+          entityData.category = String(createdId);
+          // A conflict stores this copy, and it has to stay usable later.
+          entity = { ...entity, category: entityData.category };
         }
       }
 
@@ -474,8 +529,14 @@ export class SyncService {
         }
       }
 
+      // A create sent again (its answer was lost, then the user edited the item) is based
+      // on the first revision; any newer one belongs to another device.
+      const baseVersion =
+        _baseVersion ??
+        (_operationType === 'CREATE' && correlationId ? 1 : undefined);
+
       // Check for conflicts
-      if (existingEntity && this.hasConflict(existingEntity, _baseVersion)) {
+      if (existingEntity && this.hasConflict(existingEntity, baseVersion)) {
         logger.info(`⚠️ [SYNC] Conflict for ${_entityType}:${_id}`);
         return {
           conflict: true,
@@ -497,7 +558,7 @@ export class SyncService {
           Model,
           targetId,
           userId,
-          _baseVersion
+          baseVersion
         );
         if (!deleted) {
           const current = await Model.findOne({
@@ -527,7 +588,7 @@ export class SyncService {
           targetId,
           userId,
           entityData,
-          _baseVersion
+          baseVersion
         );
         if (!updated) {
           const current = await Model.findOne({
