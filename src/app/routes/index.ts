@@ -27,7 +27,6 @@ import { telemetryRoutes, telemetryAdminRoutes } from './telemetry.route';
 import { billingRoutes, billingAdminRoutes } from './billing.route';
 import {
   trackSyncOperation,
-  validateSyncData,
   addSyncHeaders,
 } from '../middleware/sync.middleware';
 
@@ -47,13 +46,7 @@ router.use('/telemetry', telemetryRoutes);
 router.use('/billing', billingRoutes);
 
 // Sync middleware scoped to /sync routes only
-router.use(
-  '/sync',
-  trackSyncOperation,
-  validateSyncData,
-  addSyncHeaders,
-  syncRoutes
-);
+router.use('/sync', trackSyncOperation, addSyncHeaders, syncRoutes);
 
 // Mounted before /admin so these paths resolve to the dedicated router.
 router.use('/admin/app-settings', appSettingsAdminRoutes);

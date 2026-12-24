@@ -142,7 +142,7 @@ export const validateSyncData = (
 
     // Validate each entity
     for (const entity of entities) {
-      if (!entity._entityType || !entity._id) {
+      if (!entity?._entityType || !entity._id) {
         return sendError(
           res,
           'Invalid sync data: each entity must have _entityType and _id',

@@ -11,6 +11,7 @@ import {
 } from '../middleware/resource-ownership.middleware';
 import { validateRequestWithZod } from '../middleware';
 import {
+  categoryOrderSchema,
   categorySchema,
   categoryUpdateSchema,
 } from '../validations/category.validation';
@@ -61,6 +62,7 @@ router.put(
 router.put(
   '/update-order',
   requirePermission(Permission.CATEGORY_UPDATE),
+  validateRequestWithZod(categoryOrderSchema),
   updateOrder
 );
 

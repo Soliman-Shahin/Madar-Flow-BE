@@ -10,3 +10,14 @@ export const categorySchema = z.object({
 
 /** Updates may send any subset, but a provided field must still be valid. */
 export const categoryUpdateSchema = categorySchema.partial();
+
+export const categoryOrderSchema = z.object({
+  categories: z
+    .array(
+      z.object({
+        categoryId: z.string().regex(/^[a-f\d]{24}$/i),
+        order: z.number(),
+      })
+    )
+    .min(1),
+});

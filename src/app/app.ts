@@ -88,6 +88,12 @@ function configureExpressApp(): express.Application {
   app.use(express.urlencoded({ limit: '1mb', extended: true }));
   app.use(cookieParser());
 
+  // Express 5 leaves req.body undefined when a request has no body; handlers expect an object.
+  app.use((req, res, next) => {
+    req.body ??= {};
+    next();
+  });
+
   // Sanitize data to prevent NoSQL injection
   // Note: Using direct sanitize() call instead of middleware because req.query
   // is a read-only getter in this Express version and the middleware crashes trying to reassign it.

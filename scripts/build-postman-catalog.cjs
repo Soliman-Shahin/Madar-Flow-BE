@@ -246,7 +246,7 @@ const requestContracts = {
     body: jsonRequest({ title: string('Category display title.'), icon: string('Icon identifier.'), color: string('Color value.'), type: string('Income or expense classification.', { enum: ['income', 'outcome'] }), order: integer('Display order.') }, [], { title: 'Groceries', icon: 'cart-outline', color: '#3366CC', type: 'outcome' }),
   },
   'PUT /categories/update-order': {
-    body: jsonRequest({ categories: { type: 'array', description: 'Ordered categories accepted by CategoryService.updateOrder.', items: { type: 'object', properties: { id: { type: 'string' }, order: { type: 'integer' } } } } }, ['categories'], { categories: [{ id: '{{categoryId}}', order: 0 }] }),
+    body: jsonRequest({ categories: { type: 'array', description: 'Ordered categories accepted by CategoryService.updateOrder.', items: { type: 'object', properties: { categoryId: { type: 'string' }, order: { type: 'integer' } } } } }, ['categories'], { categories: [{ categoryId: '{{categoryId}}', order: 0 }] }),
   },
   'POST /expenses': {
     body: jsonRequest({ description: string('Record description.', { example: 'Weekly groceries' }), amount: { type: 'number', exclusiveMinimum: 0, example: 125.5 }, category: string('Category ObjectId.', { example: '{{categoryId}}' }), date: string('Record date/time.', { format: 'date-time', example: '2026-10-20T12:00:00.000Z' }) }, ['description', 'amount', 'category', 'date'], { description: 'Weekly groceries', amount: 125.5, category: '{{categoryId}}', date: '2026-10-20T12:00:00.000Z' }),
