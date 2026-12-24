@@ -4,6 +4,7 @@ import { validateRequestWithZod } from '../middleware';
 import { Budget } from '../models/budget.model';
 import { sendError, sendSuccess } from '../shared/helper';
 import { budgetSchema, budgetClientIdParam } from '../validations/budget.validation';
+import { editTime, softDelete } from '../shared/edit-time';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -48,6 +49,11 @@ router.put(
     const user = userOf(req);
     const existing = await Budget.findOne({ user, clientId: id.data });
 
+    if (existing && existing.clientUpdatedAt > body.updatedAt) {
+      // newer, or deleted after this edit: a save sent again must not bring it back
+      return sendSuccess(res, dto(existing), 'Server copy is newer');
+    }
+
     const takesAPlace = !existing || existing.isDeleted;
     const tooMany = () => sendError(res, 'Too many budgets', 403, 'BUDGET_LIMIT_REACHED');
     if (takesAPlace) {
@@ -56,8 +62,6 @@ router.put(
         existing ? Promise.resolve(0) : Budget.countDocuments({ user }),
       ]);
       if (live >= MAX_LIVE_BUDGETS || total >= MAX_TOTAL_BUDGETS) return tooMany();
-    } else if (existing.clientUpdatedAt > body.updatedAt) {
-      return sendSuccess(res, dto(existing), 'Server copy is newer');
     }
 
     try {
@@ -68,7 +72,7 @@ router.put(
             amount: body.amount,
             currency: body.currency,
             isDeleted: false,
-            clientUpdatedAt: body.updatedAt,
+            clientUpdatedAt: editTime(body.updatedAt),
           },
           // what a budget is for never changes after it exists
           $setOnInsert: {
@@ -102,8 +106,9 @@ router.delete('/:clientId', async (req: Request, res: Response) => {
   const id = budgetClientIdParam.safeParse(req.params.clientId);
   if (!id.success) return sendError(res, 'Invalid id', 400, 'VALIDATION_ERROR');
   await Budget.updateOne(
-    { user: userOf(req), clientId: id.data },
-    { $set: { isDeleted: true, clientUpdatedAt: new Date() } }
+    { user: userOf(req), clientId: id.data, isDeleted: { $ne: true } },
+    softDelete(),
+    { updatePipeline: true }
   );
   return sendSuccess(res, {}, 'Removed');
 });
