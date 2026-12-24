@@ -62,6 +62,13 @@ const flow = {
       "pm.test('returns the logged-in user without secrets', () => { pm.expect(body.data.email).to.eql(pm.environment.get('qaEmail').toLowerCase()); pm.expect(body.data).to.not.have.any.keys('password', 'sessions'); });",
     ],
   },
+  'GET /user/backup-key': {
+    test: [
+      'const body = pm.response.json();',
+      envelopeOk,
+      "pm.test('returns the backup key of this account', () => pm.expect(body.data.key).to.match(/^[a-f0-9]{64}$/));",
+    ],
+  },
   'GET /user/sessions': {
     test: [
       'const body = pm.response.json();',
@@ -120,7 +127,7 @@ const extraRequests = [
 
 // Deliberate execution order for the Authentication folder (logout comes late, it revokes the session).
 const order = [
-  'GET /user/csrf-token', 'POST /user/signup', 'POST /user/login', 'GET /user/me', 'GET /user/sessions',
+  'GET /user/csrf-token', 'POST /user/signup', 'POST /user/login', 'GET /user/me', 'GET /user/backup-key', 'GET /user/sessions',
   'GET /user/access-token', 'PUT /user/me', 'POST /user/refresh-token', 'DELETE /user/sessions/others',
   'DELETE /user/sessions/{sessionId}', 'POST /user/biometric/enroll', 'DELETE /user/biometric/current',
   'POST /user/me/avatar', 'POST /user/me/delete', 'POST /user/logout',

@@ -134,6 +134,8 @@ interface UserDocument extends Document {
   privacyVersion?: string;
   role: string;
   sessions: IUserSession[];
+  /** Opens the backups this person keeps in their own Google Drive. */
+  backupKey?: string;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: Date;
   passwordResetRequestedAt?: Date;
@@ -233,6 +235,7 @@ const UserSchema = new Schema<UserDocument>(
         device: { type: String, maxlength: 60 },
       },
     ],
+    backupKey: { type: String, select: false },
     passwordResetTokenHash: { type: String, select: false },
     passwordResetExpiresAt: { type: Date, select: false },
     passwordResetRequestedAt: { type: Date, select: false },

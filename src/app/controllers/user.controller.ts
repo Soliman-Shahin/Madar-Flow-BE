@@ -455,6 +455,28 @@ const getMe = async (
   }
 };
 
+// GET /user/backup-key: made once and never changed, or older backups could not be opened
+const getBackupKey = async (
+  req: CustomRequest & { user_id?: string },
+  res: Response
+) => {
+  try {
+    const userId = req.user_id;
+    if (!userId) return sendError(res, 'Unauthorized', 401);
+    await User.updateOne(
+      { _id: userId, backupKey: { $exists: false } },
+      { $set: { backupKey: crypto.randomBytes(32).toString('hex') } }
+    );
+    const user = await User.findById(userId).select('+backupKey');
+    if (!user) return sendError(res, 'User not found', 404);
+    res.set('Cache-Control', 'no-store');
+    return sendSuccess(res, { key: user.backupKey }, 'Backup key fetched');
+  } catch (error: unknown) {
+    logger.error('Backup key could not be read');
+    return sendError(res, 'Failed to fetch backup key');
+  }
+};
+
 // PUT /user/me
 const updateMe = async (
   req: CustomRequest & { user_id?: string },
@@ -572,7 +594,7 @@ const updateMe = async (
   }
 };
 
-export { getMe, updateMe };
+export { getMe, getBackupKey, updateMe };
 
 // POST /user/me/avatar
 const uploadAvatar = async (
