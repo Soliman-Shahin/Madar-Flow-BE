@@ -10,6 +10,12 @@ export const signUpSchema = z.object({
   privacyVersion: z.string(),
 });
 
+/** An admin creates an account for someone else, so there is no terms acceptance here. */
+export const adminCreateUserSchema = signUpSchema.pick({
+  email: true,
+  password: true,
+});
+
 export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string(),

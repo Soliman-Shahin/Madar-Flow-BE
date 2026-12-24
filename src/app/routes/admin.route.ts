@@ -12,6 +12,8 @@ import { adminAnalyticsController } from '../controllers/admin-analytics.control
 import { analyticsReportScheduleController } from '../controllers/analytics-report-schedule.controller';
 import { auditRequest } from '../middleware/audit.middleware';
 import { AuditAction } from '../models/audit-log.model';
+import { validateRequestWithZod } from '../middleware/validation.middleware';
+import { adminCreateUserSchema } from '../validations/user.validation';
 
 const router = Router();
 
@@ -240,6 +242,7 @@ router.get(
 router.post(
   '/users',
   requireAdmin,
+  validateRequestWithZod(adminCreateUserSchema),
   adminController.createUser.bind(adminController)
 );
 router.put(

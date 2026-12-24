@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { syncController } from '../controllers/sync.controller';
 import { verifyAccessToken } from '../middleware/access.middleware';
-import { rateLimitSync } from '../middleware/sync.middleware';
+import { rateLimitSync, validateSyncData } from '../middleware/sync.middleware';
 import { validateRequest } from '../middleware/validation.middleware';
 import { body, query } from 'express-validator';
 
@@ -12,6 +12,7 @@ router.use(verifyAccessToken);
 
 // Per-user limit; it has to sit after authentication to know who is calling.
 router.use(rateLimitSync(100, 15 * 60 * 1000));
+router.use(validateSyncData);
 
 // ==================== SYNC DATA ROUTES ====================
 

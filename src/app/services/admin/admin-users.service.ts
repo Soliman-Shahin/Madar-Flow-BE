@@ -10,7 +10,11 @@ import { Category } from '../../models/category.model';
 import logger from '../logger.service';
 import { permissionCacheService } from '../permission-cache.service';
 import bcrypt from 'bcryptjs';
-import { ConflictError, NotFoundError } from '../../shared/errors';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../shared/errors';
 import { UserService } from '../user.service';
 import { Request } from 'express';
 import { AuditAction } from '../../models/audit-log.model';
@@ -181,14 +185,16 @@ export class AdminUsersService {
       if (!userToUpdate) throw new NotFoundError('User');
 
       if (!canManageTargetRole(actorRole, userToUpdate.role as UserRole)) {
-        throw new Error('You do not have permission to modify this user');
+        throw new ForbiddenError(
+          'You do not have permission to modify this user'
+        );
       }
 
       if (
         updateData.role &&
         !canAssignRole(actorRole, updateData.role as UserRole)
       ) {
-        throw new Error(
+        throw new ForbiddenError(
           `You do not have permission to assign the role: ${updateData.role}`
         );
       }
@@ -252,7 +258,9 @@ export class AdminUsersService {
       if (!user) throw new NotFoundError('User');
 
       if (!canManageTargetRole(actorRole, user.role as UserRole)) {
-        throw new Error('You do not have permission to delete this user');
+        throw new ForbiddenError(
+          'You do not have permission to delete this user'
+        );
       }
 
       user._isDeleted = true;
@@ -294,7 +302,9 @@ export class AdminUsersService {
       if (!user) throw new NotFoundError('User');
 
       if (!canManageTargetRole(actorRole, user.role as UserRole)) {
-        throw new Error('You do not have permission to restore this user');
+        throw new ForbiddenError(
+          'You do not have permission to restore this user'
+        );
       }
 
       user._isDeleted = false;
@@ -337,7 +347,7 @@ export class AdminUsersService {
   ) {
     try {
       if (data.role && !canAssignRole(actorRole, data.role as UserRole)) {
-        throw new Error(
+        throw new ForbiddenError(
           `You do not have permission to create a user with role: ${data.role}`
         );
       }

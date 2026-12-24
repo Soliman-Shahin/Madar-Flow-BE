@@ -1,15 +1,17 @@
 /**
  * Local QA server: in-memory MongoDB + throwaway secrets + the real Express app.
- * Never reads credentials: every external-service variable is forced empty so
- * dotenv (which does not override existing variables) cannot pull them from .env.
+ * Never reads credentials: the app runs from an empty working directory, so dotenv finds no .env,
+ * and external-service variables inherited from the shell are forced empty.
  *
  *   node scripts/qa-server.cjs            # port 3100 (QA_PORT to override)
  *
  * Seeds roles, plans and QA fixtures (password printed NOWHERE; read it from
  * the QA_PASSWORD env var or the default shown in the log is NOT used).
  */
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -31,7 +33,9 @@ const rand = (n = 48) => crypto.randomBytes(n).toString('hex');
     JWT_SECRET: rand(),
     ENCRYPTION_KEY: rand(),
     ALLOWED_ORIGINS: `http://localhost:${port}`,
-    // Force-disable external services (empty string blocks dotenv from filling them).
+    // Force-disable external services that the shell environment may configure.
+    SENTRY_DSN: '',
+    RECEIPT_AI_PROVIDER: 'none',
     RESEND_API_KEY: '',
     RESEND_FROM_EMAIL: '',
     FIREBASE_PROJECT_ID: '',
@@ -46,28 +50,26 @@ const rand = (n = 48) => crypto.randomBytes(n).toString('hex');
     TEST_FIXTURES_PASSWORD: qaPassword,
   };
 
-  // Seeds occasionally hang on the in-memory MongoDB (defect D-005): time-box each one and retry.
-  const run = (script) => {
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      const r = spawnSync('npx', ['ts-node', script], { env, cwd: path.join(__dirname, '..'), shell: true, stdio: 'inherit', timeout: 45000 });
-      if (r.status === 0) return;
-      console.log(`[qa-server] ${script} attempt ${attempt} failed (${r.signal || r.status}); retrying`);
-    }
-    console.log(`[qa-server] ${script} did not complete; continuing`);
-  };
+  const root = path.join(__dirname, '..');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'madarflow-qa-'));
+  env.TS_NODE_PROJECT = path.join(root, 'tsconfig.json');
+  const start = (script) =>
+    spawn(process.execPath, ['-r', require.resolve('ts-node/register'), path.join(root, script)], { env, cwd, stdio: 'inherit' });
 
-  // Fixtures first: seeding users after roles/plans currently hangs (see QA notes).
-  run('src/app/scripts/seed-test-fixtures.ts');
-  run('src/app/scripts/seed-roles.ts');
-  run('src/app/scripts/seed-plans.ts');
+  // Must stay async: a blocked event loop stops draining mongod's output pipe and freezes the database (D-005).
+  const run = (script) =>
+    new Promise((resolve, reject) => {
+      start(script).on('error', reject).on('exit', (code) =>
+        code === 0 ? resolve() : reject(new Error(`[qa-server] ${script} failed (${code})`))
+      );
+    });
+
+  await run('src/app/scripts/seed-test-fixtures.ts');
+  await run('src/app/scripts/seed-roles.ts');
+  await run('src/app/scripts/seed-plans.ts');
 
   console.log(`[qa-server] starting on http://localhost:${port}/v1 (in-memory DB)`);
-  const server = spawn('npx', ['ts-node', 'src/app/server.ts'], {
-    env,
-    cwd: path.join(__dirname, '..'),
-    shell: true,
-    stdio: 'inherit',
-  });
+  const server = start('src/app/server.ts');
   const stop = async () => {
     server.kill();
     await mongo.stop();

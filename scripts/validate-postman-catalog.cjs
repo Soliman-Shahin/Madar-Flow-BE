@@ -23,8 +23,8 @@ function collect(items) {
 collect(collection.item);
 
 assert.equal(spec.openapi, '3.0.3');
-assert.equal(Object.keys(spec.paths).length, 123, 'mounted route paths changed');
-assert.equal(operations.length, 144, 'mounted route operations changed');
+assert.equal(Object.keys(spec.paths).length, 125, 'mounted route paths changed');
+assert.equal(operations.length, 146, 'mounted route operations changed');
 assert.equal(requests.length, operations.length, 'collection request count differs from spec');
 
 const routeKey = (request) => {
