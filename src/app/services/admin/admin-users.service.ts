@@ -366,6 +366,7 @@ export class AdminUsersService {
         ...data,
         password: hashedPassword,
         emailVerified: true,
+        emailProvenAt: new Date(),
       });
 
       await newUser.save();

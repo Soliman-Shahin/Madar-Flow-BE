@@ -17,6 +17,7 @@ import { connectToDB } from '../db';
 import { User, UserRole } from '../models/user.model';
 import { PlanSlug } from '../types/plan.types';
 import logger from '../services/logger.service';
+import { UserService } from '../services/user.service';
 import { validatePassword } from '../services/password-validation.service';
 import { maskEmail, normalizeEmail } from '../shared/email';
 
@@ -52,9 +53,9 @@ async function seedAdmin() {
       existing.isActive = true;
       existing.password = hashedPassword;
       existing.emailVerified = true;
-      existing.sessions = [];
+      existing.emailProvenAt = new Date();
       existing.image = undefined;
-      await existing.save();
+      await UserService.endAllAccess(existing, 'admin_seed');
       logger.info(
         `Promoted/updated admin user ${maskEmail(email)}; existing sessions revoked`
       );
@@ -65,6 +66,7 @@ async function seedAdmin() {
         role: UserRole.Admin,
         isActive: true,
         emailVerified: true,
+        emailProvenAt: new Date(),
         plan: PlanSlug.Free,
         customPermissions: [],
         sessions: [],

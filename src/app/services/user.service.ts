@@ -449,23 +449,30 @@ export class UserService {
    * proof, so a password set before may be a stranger's: it stops working, and so does every device it opened.
    */
   static async proveEmail(user: UserDocument): Promise<void> {
-    if (user.emailVerified) return;
+    // not emailVerified: older Google sign-ins set it and left the password working
+    if (user.emailProvenAt) return;
     user.emailVerified = true;
+    user.emailProvenAt = new Date();
     if (!user.password) {
       await user.save();
       return;
     }
-    const id = user._id.toString();
     user.signupType = SignupType.Google;
     user.set('password', undefined);
+    await this.endAllAccess(user, 'email_proven');
+  }
+
+  /** Saves the user with every way in closed: sessions, fingerprint, push and live connections. */
+  static async endAllAccess(user: UserDocument, reason: string): Promise<void> {
+    const id = user._id.toString();
     user.sessions = [];
-    await BiometricCredentialService.revokeAllForUser(id, 'email_proven');
+    await BiometricCredentialService.revokeAllForUser(id, reason);
     await DevicePushToken.updateMany(
       { userId: user._id, active: true },
       {
         active: false,
         invalidatedAt: new Date(),
-        invalidReason: 'email_proven',
+        invalidReason: reason,
       }
     );
     await user.save();

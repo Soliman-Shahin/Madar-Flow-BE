@@ -248,6 +248,7 @@ describe('who a Google token may sign in as', () => {
       ['web', {}],
       ['phone', { socialId: 'google-sub-1' }],
       ['web', { socialId: 'web-sub' }],
+      ['phone', { socialId: 'google-sub-1', emailVerified: true }], // linked before this rule
     ] as const)('%s sign-in ends it (%j)', async (where, over) => {
       const account = await passwordAccount(over);
       expect(await account.works()).toEqual(all(true));
@@ -262,7 +263,7 @@ describe('who a Google token may sign in as', () => {
     it.each(['phone', 'web'] as const)(
       '%s sign-in keeps the password of a proven e-mail',
       async (where) => {
-        const account = await passwordAccount({ emailVerified: true });
+        const account = await passwordAccount({ emailProvenAt: new Date() });
         await signIn[where]();
         expect(await account.works()).toEqual(all(true));
         expect((await User.findById(account.id))?.signupType).toBe('normal');

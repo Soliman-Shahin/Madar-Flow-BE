@@ -394,14 +394,11 @@ const resetPassword = async (req: CustomRequest, res: Response) => {
       );
     user.password = await bcrypt.hash(password, SALT_ROUNDS);
     user.emailVerified = true; // the link came from this mailbox
-    user.sessions = [];
+    user.emailProvenAt = new Date();
     user.passwordResetTokenHash = undefined;
     user.passwordResetExpiresAt = undefined;
     user.passwordResetRequestedAt = undefined;
-    await BiometricCredentialService.revokeAllForUser(
-      user._id.toString(),
-      'password_reset'
-    );
+    await UserService.endAllAccess(user, 'password_reset');
     try {
       await auditLogService.log({
         req,
@@ -412,7 +409,6 @@ const resetPassword = async (req: CustomRequest, res: Response) => {
     } catch {
       /* do not expose secrets or fail a completed reset */
     }
-    await user.save();
     return sendSuccess(res, {}, 'Password reset successfully');
   } catch {
     return sendError(
