@@ -99,7 +99,7 @@ export class ExpenseService {
         },
         { $unwind: '$categoryDetails' },
         { $match: { 'categoryDetails.type': filters.type } },
-        { $sort: { date: -1 } },
+        { $sort: { date: -1, _id: -1 } },
         // Add a stage to replace category ID with full category object
         {
           $addFields: {
@@ -166,7 +166,7 @@ export class ExpenseService {
     const [data, total] = await Promise.all([
       Expense.find(query)
         .populate('category')
-        .sort({ date: -1 })
+        .sort({ date: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
