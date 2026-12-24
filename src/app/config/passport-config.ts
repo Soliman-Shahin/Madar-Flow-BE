@@ -42,6 +42,9 @@ passport.use(
         const email =
           (profile as any)._json?.email || profile.emails?.[0]?.value;
         if (email) {
+          // The e-mail names the account to link or create: Google has to have proven it.
+          if ((profile as any)._json?.email_verified !== true)
+            return done(null, false);
           const existingByEmail = await UserService.findByEmail(email);
           if (existingByEmail) {
             existingByEmail.socialId = profile.id;
