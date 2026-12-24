@@ -14,6 +14,7 @@ import {
   accountClientIdParam,
 } from '../validations/account.validation';
 import { accountLimitFor } from '../services/capture-limits';
+import { editTime, softDelete } from '../shared/edit-time';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -77,6 +78,11 @@ router.put(
       return sendError(res, 'Invalid account', 400, 'VALIDATION_ERROR');
     const body: z.infer<typeof accountSchema> = parsed.data;
     const existing = await Account.findOne({ user, clientId: id.data });
+    if (existing && existing.clientUpdatedAt > body.updatedAt) {
+      // The copy on the server is newer, or it was deleted after this edit (a create sent again
+      // must not bring it back): keep it and tell the phone.
+      return sendSuccess(res, dto(existing), 'Server copy is newer');
+    }
 
     // A new account, or one that was removed and is being brought back, takes
     // up a place in the plan.
@@ -102,9 +108,6 @@ router.put(
         const used = await countLive(user);
         if (used >= limit) return limitError(used);
       }
-    } else if (existing && existing.clientUpdatedAt > body.updatedAt) {
-      // the copy on the server is newer: keep it and tell the phone
-      return sendSuccess(res, dto(existing), 'Server copy is newer');
     }
 
     const fields = {
@@ -118,7 +121,7 @@ router.put(
       reportedBalance: body.reportedBalance,
       matchHints: body.matchHints,
       isDeleted: false,
-      clientUpdatedAt: body.updatedAt,
+      clientUpdatedAt: editTime(body.updatedAt),
     };
     try {
       const saved = await Account.findOneAndUpdate(
@@ -164,8 +167,9 @@ router.delete('/:clientId', async (req: Request, res: Response) => {
   const id = accountClientIdParam.safeParse(req.params.clientId);
   if (!id.success) return sendError(res, 'Invalid id', 400, 'VALIDATION_ERROR');
   await Account.updateOne(
-    { user: userOf(req), clientId: id.data },
-    { $set: { isDeleted: true, clientUpdatedAt: new Date() } }
+    { user: userOf(req), clientId: id.data, isDeleted: { $ne: true } },
+    softDelete(),
+    { updatePipeline: true }
   );
   return sendSuccess(res, {}, 'Removed');
 });

@@ -4,6 +4,7 @@ import { validateRequestWithZod } from '../middleware';
 import { Transfer } from '../models/transfer.model';
 import { sendError, sendSuccess } from '../shared/helper';
 import { transferSchema, transferClientIdParam } from '../validations/transfer.validation';
+import { editTime, softDelete } from '../shared/edit-time';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -34,7 +35,8 @@ const dto = (t: any) => ({
 router.get('/', async (req: Request, res: Response) => {
   const rows = await Transfer.find({ user: userOf(req) })
     .sort({ date: -1 })
-    .limit(5000)
+    // all of them: the phone works balances out from this list
+    .limit(MAX_TOTAL_TRANSFERS)
     .lean();
   return sendSuccess(res, rows.map(dto), 'Transfers');
 });
@@ -51,6 +53,11 @@ router.put(
     const body = parsed.data;
     const user = userOf(req);
     const existing = await Transfer.findOne({ user, clientId: id.data });
+    if (existing && existing.clientUpdatedAt > body.updatedAt) {
+      // The copy on the server is newer, or it was deleted after this edit (a create sent again
+      // must not bring it back): keep it and tell the phone.
+      return sendSuccess(res, dto(existing), 'Server copy is newer');
+    }
 
     // a new transfer, or a deleted one being brought back, takes up a place
     const takesAPlace = !existing || existing.isDeleted;
@@ -64,11 +71,9 @@ router.put(
       if (live >= MAX_LIVE_TRANSFERS || total >= MAX_TOTAL_TRANSFERS) return tooMany();
       // one detected message never makes two transfers, even from two phones
       if (!existing && body.captureRef) {
-        const dup = await Transfer.findOne({ user, captureRef: body.captureRef });
+        const dup = await Transfer.findOne({ user, captureRef: body.captureRef, isDeleted: { $ne: true } });
         if (dup) return sendSuccess(res, dto(dup), 'Already recorded');
       }
-    } else if (existing.clientUpdatedAt > body.updatedAt) {
-      return sendSuccess(res, dto(existing), 'Server copy is newer');
     }
 
     try {
@@ -83,7 +88,7 @@ router.put(
             date: body.date,
             note: body.note,
             isDeleted: false,
-            clientUpdatedAt: body.updatedAt,
+            clientUpdatedAt: editTime(body.updatedAt),
           },
           // source and captureRef never change after the transfer exists
           $setOnInsert: {
@@ -119,8 +124,9 @@ router.delete('/:clientId', async (req: Request, res: Response) => {
   const id = transferClientIdParam.safeParse(req.params.clientId);
   if (!id.success) return sendError(res, 'Invalid id', 400, 'VALIDATION_ERROR');
   await Transfer.updateOne(
-    { user: userOf(req), clientId: id.data },
-    { $set: { isDeleted: true, clientUpdatedAt: new Date() } }
+    { user: userOf(req), clientId: id.data, isDeleted: { $ne: true } },
+    softDelete(),
+    { updatePipeline: true }
   );
   return sendSuccess(res, {}, 'Removed');
 });
