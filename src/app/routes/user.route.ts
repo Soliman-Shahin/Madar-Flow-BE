@@ -421,9 +421,14 @@ router.post('/auth/google/native', async (req: Request, res: Response) => {
       return res.status(500).json({ message: 'Token verification failed' });
     }
 
-    // Optional audience check if env is set
+    // The token must be made for our app: anyone can get a valid Google token for theirs. Without
+    // GOOGLE_WEB_CLIENT_ID, any client of our own Google project (the number before the dash) is ours.
     const expectedAud = process.env.GOOGLE_WEB_CLIENT_ID;
-    if (expectedAud && info?.aud !== expectedAud) {
+    const project = `${process.env.GOOGLE_CLIENT_ID?.split('-')[0]}-`;
+    const ours = expectedAud
+      ? info?.aud === expectedAud
+      : String(info?.aud).startsWith(project);
+    if (!ours) {
       logger.warn('[google/native] audience mismatch', {
         aud: info?.aud,
         expectedAud,
@@ -470,6 +475,9 @@ router.post('/auth/google/native', async (req: Request, res: Response) => {
       });
       await (user as any).save();
       await createStarterCategories((user as any)._id);
+    } else if (user.socialId !== sub && !emailVerified) {
+      // The e-mail is all that ties this Google account to ours: it has to be proven.
+      return res.status(401).json({ message: 'Google e-mail is not verified' });
     } else {
       // Update profile data if changed
       let mutated = false;

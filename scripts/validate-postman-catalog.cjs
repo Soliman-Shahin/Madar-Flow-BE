@@ -23,14 +23,14 @@ function collect(items) {
 collect(collection.item);
 
 assert.equal(spec.openapi, '3.0.3');
-assert.equal(Object.keys(spec.paths).length, 125, 'mounted route paths changed');
-assert.equal(operations.length, 146, 'mounted route operations changed');
+assert.equal(Object.keys(spec.paths).length, 151, 'mounted route paths changed');
+assert.equal(operations.length, 181, 'mounted route operations changed');
 assert.equal(requests.length, operations.length, 'collection request count differs from spec');
 
 const routeKey = (request) => {
   const url = typeof request.url === 'string' ? request.url : request.url.raw;
   const pathname = url
-    .replace(/^\{\{baseUrl\}\}/, '')
+    .replace(/^\{\{(baseUrl|siteUrl)\}\}/, '')
     .split('?')[0]
     .replace(/^\/v1(?=\/|$)/, '')
     .replace(/\{\{([^}]+)\}\}/g, '{$1}');
@@ -112,7 +112,7 @@ for (const ref of refs) {
 assert.equal(collection.auth?.type, 'bearer');
 assert.equal(collection.auth?.bearer?.[0]?.value, '{{accessToken}}');
 assert(JSON.stringify(collection.event || []).includes('localhost'));
-assert.equal(collection.item.filter((f) => !/^Staff (setup|RBAC)$/.test(f.name)).length, 19, 'collection folder count changed');
+assert.equal(collection.item.filter((f) => !/^Staff (setup|RBAC)$/.test(f.name)).length, 27, 'collection folder count changed');
 const environmentValues = Object.fromEntries(environment.values.map((value) => [value.key, value]));
 assert.equal(environmentValues.baseUrl?.value, 'http://localhost:3000/v1');
 for (const key of ['accessToken', 'refreshToken']) {

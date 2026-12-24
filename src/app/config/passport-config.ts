@@ -44,6 +44,9 @@ passport.use(
         if (email) {
           const existingByEmail = await UserService.findByEmail(email);
           if (existingByEmail) {
+            // The e-mail is all that ties this Google account to ours: it has to be proven.
+            if ((profile as any)._json?.email_verified !== true)
+              return done(null, false);
             existingByEmail.socialId = profile.id;
             // Preserve existing signupType if it was already social; otherwise set to google
             if (

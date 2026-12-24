@@ -1,3 +1,4 @@
+import _ from 'lodash';
 import logger from '../services/logger.service';
 import { Request, Response, NextFunction } from 'express';
 import {
@@ -189,7 +190,16 @@ export class SyncController {
   ): Promise<void> {
     try {
       const userId = (req as any).user?._id || req.user_id;
-      const updates = req.body;
+      // Only these: a `user` in the body would hand the row to another person.
+      const updates = _.pick(req.body, [
+        'lastSyncTime',
+        'totalEntities',
+        'pendingCount',
+        'conflictCount',
+        'errorCount',
+        'isOnline',
+        'isSyncing',
+      ]);
 
       await this.syncService.updateSyncMetadata(userId, updates);
       sendSuccess(res, { success: true }, 'Sync metadata updated successfully');

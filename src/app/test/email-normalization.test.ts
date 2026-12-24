@@ -80,7 +80,7 @@ describe('e-mail case handling', () => {
       json: async () => ({
         sub: 'google-subject',
         email: 'google.user@gmail.com',
-        aud: process.env.GOOGLE_WEB_CLIENT_ID,
+        aud: 'test-phone-client',
         email_verified: true,
       }),
     } as any);

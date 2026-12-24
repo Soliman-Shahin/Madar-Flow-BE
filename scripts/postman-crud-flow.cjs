@@ -144,11 +144,17 @@ Object.assign(flow, platform.flow);
 Object.assign(extrasByFolder, platform.extrasByFolder);
 Object.assign(orderByFolder, platform.orderByFolder);
 
+// Accounts, transfers, budgets, vault, receipts, telemetry, billing and the web pages.
+const money = require('./postman-money-flow.cjs').build({ ok, success, get, put, setupAuth, secondLogin, otherUser });
+Object.assign(flow, money.flow);
+Object.assign(extrasByFolder, money.extrasByFolder);
+Object.assign(orderByFolder, money.orderByFolder);
+
 // Staff-only folders (Admin, Audit logs, Cache, Scopes, Roles, ...).
 const admin = require('./postman-admin-flow.cjs')({ ok, success, post, get, del, put });
 Object.assign(flow, admin.flow);
 Object.assign(orderByFolder, {
-  Admin: ['GET /admin/stats', 'GET /admin/health', 'GET /admin/health/jobs', 'POST /admin/users', 'GET /admin/users', 'GET /admin/users/{id}', 'PUT /admin/users/{id}', 'PUT /admin/users/{userId}/plan', 'DELETE /admin/users/{id}', 'PUT /admin/users/{id}/restore', 'POST /admin/categories', 'GET /admin/categories', 'GET /admin/categories/{id}', 'PUT /admin/categories/{id}', 'DELETE /admin/categories/{id}', 'PUT /admin/categories/{id}/restore', 'GET /admin/expenses', 'GET /admin/expenses/{id}', 'DELETE /admin/expenses/{id}', 'PUT /admin/expenses/{id}/restore', 'GET /admin/sync/operations', 'GET /admin/sync/trend', 'GET /admin/sync/conflicts', 'GET /admin/plans', 'GET /admin/plans/distribution', 'POST /admin/plans', 'PUT /admin/plans/{id}', 'DELETE /admin/plans/{id}', 'GET /admin/analytics', 'GET /admin/analytics/engagement', 'GET /admin/analytics/funnel', 'GET /admin/analytics/subscriptions', 'GET /admin/analytics/records'],
+  Admin: ['GET /admin/telemetry/summary', 'GET /admin/billing/status', 'POST /admin/billing/test-event', 'GET /admin/stats', 'GET /admin/health', 'GET /admin/health/jobs', 'POST /admin/users', 'GET /admin/users', 'GET /admin/users/{id}', 'PUT /admin/users/{id}', 'PUT /admin/users/{userId}/plan', 'DELETE /admin/users/{id}', 'PUT /admin/users/{id}/restore', 'POST /admin/categories', 'GET /admin/categories', 'GET /admin/categories/{id}', 'PUT /admin/categories/{id}', 'DELETE /admin/categories/{id}', 'PUT /admin/categories/{id}/restore', 'GET /admin/expenses', 'GET /admin/expenses/{id}', 'DELETE /admin/expenses/{id}', 'PUT /admin/expenses/{id}/restore', 'GET /admin/sync/operations', 'GET /admin/sync/trend', 'GET /admin/sync/conflicts', 'GET /admin/plans', 'GET /admin/plans/distribution', 'POST /admin/plans', 'PUT /admin/plans/{id}', 'DELETE /admin/plans/{id}', 'GET /admin/analytics', 'GET /admin/analytics/engagement', 'GET /admin/analytics/funnel', 'GET /admin/analytics/subscriptions', 'GET /admin/analytics/records'],
   Analytics: ['GET /admin/analytics/reports', 'POST /admin/analytics/reports', 'PUT /admin/analytics/reports/{id}', 'PATCH /admin/analytics/reports/{id}/status', 'DELETE /admin/analytics/reports/{id}'],
   'Temporary permissions': ['GET /temporary-permissions/me', 'POST /temporary-permissions', 'GET /temporary-permissions/user/{userId}', 'GET /temporary-permissions/expiring-soon', 'GET /temporary-permissions/stats', 'PATCH /temporary-permissions/{id}/extend', 'DELETE /temporary-permissions/{id}', 'POST /temporary-permissions/process-expired'],
   Roles: ['GET /roles', 'POST /roles', 'GET /roles/{id}', 'PUT /roles/{id}', 'DELETE /roles/{id}'],

@@ -131,8 +131,9 @@ for (const [route, pathItem] of Object.entries(spec.paths)) {
       disabled: !param.required,
     }));
     const activeQuery = query.filter((item) => !item.disabled);
+    const base = operation.tags?.[0] === 'Web pages' ? '{{siteUrl}}' : '{{baseUrl}}';
     const url = {
-      raw: `{{baseUrl}}${pathValue}${activeQuery.length ? `?${activeQuery.map((item) => `${encodeURIComponent(item.key)}=${item.value}`).join('&')}` : ''}`,
+      raw: `${base}${pathValue}${activeQuery.length ? `?${activeQuery.map((item) => `${encodeURIComponent(item.key)}=${item.value}`).join('&')}` : ''}`,
       ...(query.length ? { query } : {}),
     };
     const body = bodyExample(operation.requestBody);
@@ -182,11 +183,12 @@ for (const [route, pathItem] of Object.entries(spec.paths)) {
 // Newman cannot parse a raw-only URL (it resolves to an empty URL); add host/path parts like Postman exports.
 function withUrlParts(url) {
   const raw = url.raw || '';
-  if (!raw.startsWith('{{baseUrl}}') || url.host) return url;
-  const [pathPart, queryPart] = raw.slice('{{baseUrl}}'.length).split('?');
+  const base = raw.match(/^\{\{(baseUrl|siteUrl)\}\}/)?.[0];
+  if (!base || url.host) return url;
+  const [pathPart, queryPart] = raw.slice(base.length).split('?');
   // Newman builds the request from the parsed parts, so a query only present in `raw` would be dropped.
   const query = url.query || (queryPart ? queryPart.split('&').map((pair) => { const i = pair.indexOf('='); return { key: decodeURIComponent(pair.slice(0, i < 0 ? pair.length : i)), value: i < 0 ? '' : pair.slice(i + 1) }; }) : undefined);
-  return { ...url, host: ['{{baseUrl}}'], path: pathPart.split('/').filter(Boolean), ...(query ? { query } : {}) };
+  return { ...url, host: [base], path: pathPart.split('/').filter(Boolean), ...(query ? { query } : {}) };
 }
 
 for (const extra of authExtra) folders.get('Authentication').push({ name: extra.name, request: extra.request, event: [{ listen: 'test', script: { type: 'text/javascript', exec: extra.test } }] });
@@ -229,6 +231,7 @@ const collection = {
       id: '4507942e-0f93-4dd6-b7a5-b48671d51a11',
       type: 'text/javascript',
       exec: [
+        "pm.variables.set('siteUrl', pm.variables.get('baseUrl').replace(/\\/v1$/, ''));",
         'const resolvedUrl = pm.variables.replaceIn(pm.request.url.toString());',
         "if (!/^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?(\\/|$)/i.test(resolvedUrl)) {",
         "  throw new Error('Madar Flow requests are restricted to localhost or 127.0.0.1.');",

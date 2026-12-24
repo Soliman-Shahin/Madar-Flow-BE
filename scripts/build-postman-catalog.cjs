@@ -9,7 +9,10 @@ const routeDir = path.join(root, 'src/app/routes');
 const outputDir = path.join(root, 'postman');
 const swagger = require('../src/app/config/swagger.config').swaggerSpec;
 
+const money = require('./postman-money-flow.cjs');
+
 const mounts = {
+  ...money.mounts,
   'user.route.ts': [{ variable: 'router', prefix: '/user', tag: 'Authentication' }],
   'category.route.ts': [{ variable: 'router', prefix: '/categories', tag: 'Categories' }],
   'expense.route.ts': [{ variable: 'router', prefix: '/expenses', tag: 'Expenses' }],
@@ -178,6 +181,7 @@ function collectFile(fileName, mount) {
       method: call.method,
       path: fullPath,
       tag: mount.tag,
+      site: mount.site,
       summary: routeSummary(call.method, fullPath, handlerText),
       access,
       routeNotes,
@@ -199,6 +203,7 @@ const jsonRequest = (properties, required = [], example) => ({
   },
 });
 const requestContracts = {
+  ...Object.fromEntries(Object.entries(money.examples).map(([key, example]) => [key, { body: jsonRequest({}, [], example) }])),
   'POST /user/refresh-token': {
     body: { ...jsonRequest({ refreshToken: string('Required for native/body auth. Omit when using the browser HttpOnly refresh cookie.', { example: '{{refreshToken}}' }) }, ['refreshToken'], { refreshToken: '{{refreshToken}}' }), required: false },
     note: 'Browser cookie requests must first fetch GET /user/csrf-token and send X-CSRF-Token; native clients continue to send the refresh token in the encrypted body.',
@@ -509,6 +514,7 @@ const headerContracts = {
 };
 
 const standardEnvelopeRouteFiles = new Set([
+  ...Object.keys(money.mounts).filter((file) => !file.includes('page')),
   'admin.route.ts',
   'audit-log.route.ts',
   'cache.route.ts',
@@ -1283,6 +1289,7 @@ for (const operation of routeOperations) {
   };
   if (!spec.paths[pathKey]) spec.paths[pathKey] = {};
   spec.paths[pathKey][operation.method] = operationObject;
+  if (operation.site) operationObject.servers = [{ url: 'http://localhost:3000' }];
   if (pathKey === '/health' || pathKey.startsWith('/health/')) {
     operationObject.servers = [
       { url: 'http://localhost:3000/v1' },
