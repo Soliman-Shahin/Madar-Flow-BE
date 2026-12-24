@@ -211,7 +211,7 @@ describe('accounts', () => {
     const restore = await request(app)
       .put('/v1/accounts/acct-lim-00001')
       .set(auth(token))
-      .send(account({ updatedAt: '2026-08-01T00:00:00.000Z' }));
+      .send(account({ updatedAt: new Date().toISOString() }));
     expect(restore.status).toBe(403);
   });
 });
@@ -264,7 +264,7 @@ describe('accounts under concurrent saves', () => {
     const restore = await request(app)
       .put('/v1/accounts/acct-rest-0001')
       .set(auth(token))
-      .send(account({ updatedAt: '2026-09-01T00:00:00.000Z' }));
+      .send(account({ updatedAt: new Date().toISOString() }));
     expect(restore.status).toBe(403);
     const back = await Account.findOne({
       user: user._id,
