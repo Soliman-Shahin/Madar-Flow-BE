@@ -16,6 +16,7 @@ import {
   refreshToken,
   logout,
   getMe,
+  getBackupKey,
   updateMe,
   deleteMe,
   uploadAvatar,
@@ -550,6 +551,11 @@ router.get(
   '/me',
   verifyAccessToken as unknown as RequestHandler,
   getMe as unknown as RequestHandler
+);
+router.get(
+  '/backup-key',
+  verifyAccessToken as unknown as RequestHandler,
+  getBackupKey as unknown as RequestHandler
 );
 router.put(
   '/me',

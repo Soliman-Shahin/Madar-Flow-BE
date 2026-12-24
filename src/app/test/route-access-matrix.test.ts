@@ -51,6 +51,7 @@ const ACCESS = {
     'POST /v1/user/biometric/enroll',
     'DELETE /v1/user/biometric/current',
     'GET /v1/user/me',
+    'GET /v1/user/backup-key',
     'PUT /v1/user/me',
     'POST /v1/user/me/delete',
     'POST /v1/user/me/avatar',
