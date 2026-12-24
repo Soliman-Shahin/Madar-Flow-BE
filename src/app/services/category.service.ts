@@ -48,7 +48,7 @@ export class CategoryService {
     const cached = cacheService.get<{ data: any[]; total: number }>(cacheKey);
     if (cached) return cached;
 
-    const { q, type, page = 1, limit = 10, sort = 'order' } = query;
+    const { q, type, page = 1, limit = 10, skip, sort = 'order' } = query;
     const filter: Record<string, any> = {
       user: userId,
       _isDeleted: { $ne: true }, // Exclude deleted items from normal queries
@@ -65,11 +65,15 @@ export class CategoryService {
     const sortOrder = sortText.startsWith('-') ? -1 : 1;
     const sortObj: Record<string, 1 | -1> = {
       [sortField]: sortOrder as 1 | -1,
+      _id: 1,
     };
     const data = await Category.find(filter)
       .populate('user', 'name')
       .sort(sortObj)
-      .skip((page - 1) * limit)
+      .skip(
+        // the app pages by `skip`, others by `page`
+        skip === undefined ? (page - 1) * limit : Math.max(0, Number(skip) || 0)
+      )
       .limit(Number(limit));
     const total = await Category.countDocuments(filter);
 
