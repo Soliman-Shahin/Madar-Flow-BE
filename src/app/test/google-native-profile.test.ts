@@ -125,12 +125,36 @@ describe("native Google sign-in keeps the user's own name and photo", () => {
 describe('who a Google token may sign in as', () => {
   const existing = () =>
     User.create({ email: 'native-user@example.test', password: 'not-used' });
+  const webSignIn = (email: string, email_verified: boolean) =>
+    new Promise<any>((resolve, reject) =>
+      (passport as any)._strategy('google')._verify(
+        '',
+        '',
+        {
+          id: 'web-sub',
+          provider: 'google',
+          displayName: 'x',
+          _json: { email, email_verified },
+        },
+        (e: Error, u: unknown) => (e ? reject(e) : resolve(u))
+      )
+    );
 
   it('refuses an e-mail Google has not verified on an existing account', async () => {
     const user = await existing();
     mockGoogle(googleInfo({ email_verified: 'false' }));
     expect((await nativeLogin()).status).toBe(401);
     expect((await User.findById(user._id))?.socialId).toBeUndefined();
+  });
+
+  it('creates no account for an e-mail Google has not verified', async () => {
+    mockGoogle(googleInfo({ email_verified: 'false' }));
+    expect((await nativeLogin()).status).toBe(401);
+    expect(await User.countDocuments()).toBe(0);
+    expect(await webSignIn('new@example.test', false)).toBe(false);
+    expect(await webSignIn('new@example.test', true)).toHaveProperty(
+      'pendingGoogleProfile'
+    );
   });
 
   it.each([
@@ -140,19 +164,7 @@ describe('who a Google token may sign in as', () => {
     'web sign-in: verified %s links the account: %s',
     async (email_verified, links) => {
       const user = await existing();
-      const profile = {
-        id: 'web-sub',
-        provider: 'google',
-        displayName: 'x',
-        _json: { email: user.email, email_verified },
-      };
-      const signedInAs = await new Promise<any>((resolve, reject) =>
-        (passport as any)
-          ._strategy('google')
-          ._verify('', '', profile, (e: Error, u: unknown) =>
-            e ? reject(e) : resolve(u)
-          )
-      );
+      const signedInAs = await webSignIn(user.email as string, email_verified);
       expect(!!signedInAs).toBe(links);
       expect((await User.findById(user._id))?.socialId).toBe(
         links ? 'web-sub' : undefined

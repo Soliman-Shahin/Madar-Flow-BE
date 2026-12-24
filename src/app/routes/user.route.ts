@@ -455,6 +455,9 @@ router.post('/auth/google/native', async (req: Request, res: Response) => {
     let user =
       (await User.findOne({ socialId: sub })) ??
       (await UserService.findByEmail(email));
+    // The e-mail names the account to link or create: Google has to have proven it.
+    if (user?.socialId !== sub && !emailVerified)
+      return res.status(401).json({ message: 'Google e-mail is not verified' });
     if (!user) {
       try {
         assertNewAccountConsent(req.body);
@@ -475,9 +478,6 @@ router.post('/auth/google/native', async (req: Request, res: Response) => {
       });
       await (user as any).save();
       await createStarterCategories((user as any)._id);
-    } else if (user.socialId !== sub && !emailVerified) {
-      // The e-mail is all that ties this Google account to ours: it has to be proven.
-      return res.status(401).json({ message: 'Google e-mail is not verified' });
     } else {
       // Update profile data if changed
       let mutated = false;
