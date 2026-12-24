@@ -58,7 +58,7 @@ module.exports = function build(h) {
     Sync: authOnly({
       last: [
         post('NEGATIVE Push with malformed entities -> 400', '/sync/push', '{"entities":"nope"}', ["pm.test('rejected with 400', () => pm.response.to.have.status(400));"]),
-        post('NEGATIVE Replaying a push is idempotent (no duplicate)', '/sync/push', '{ "entities": [ { "_operationId": "{{syncOpId}}", "_operationType": "CREATE", "_entityType": "category", "_id": "offline-{{syncOpId}}", "title": "PM sync {{syncOpId}}", "icon": "folder", "color": "#123456", "type": "outcome", "order": 0 } ] }', [body, "pm.test('replay creates nothing new', () => pm.expect(body.data.processed).to.eql(0));"]),
+        post('NEGATIVE Replaying a push is idempotent (no duplicate)', '/sync/push', '{ "entities": [ { "_operationId": "{{syncOpId}}", "_operationType": "CREATE", "_entityType": "category", "_id": "offline-{{syncOpId}}", "title": "PM sync {{syncOpId}}", "icon": "folder", "color": "#123456", "type": "outcome", "order": 0 } ] }', [body, "pm.test('replay creates nothing new', () => pm.expect(body.data.processed).to.eql(0));", "pm.test('replay is not reported as a conflict or an error', () => { pm.expect(body.data.conflicts).to.eql([]); pm.expect(body.data.errors).to.eql([]); pm.expect(Object.keys(body.data.idMap)).to.have.lengthOf(1); });"]),
         del('NEGATIVE Cleanup with invalid days -> 400', '/sync/cleanup?olderThanDays=0', ["pm.test('validation rejects 0 days', () => pm.response.to.have.status(400));"]),
         get('NEGATIVE Sync requires auth -> 401', '/sync/status', ["pm.test('401 without a token', () => pm.response.to.have.status(401));"], noauth),
       ],

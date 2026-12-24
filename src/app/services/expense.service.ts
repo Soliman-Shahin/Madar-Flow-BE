@@ -7,6 +7,7 @@ import logger from './logger.service';
 import { safeSearchPattern } from '../shared/search';
 import { auditAndNotifyStaff } from './audit-notifier.service';
 import { removeReceiptsOfExpense } from './stored-receipt.service';
+import { revisionUpdate } from '../shared/revision';
 
 export class ExpenseService {
   static async createExpense(data: any, userId: string, req?: Request) {
@@ -194,21 +195,13 @@ export class ExpenseService {
     req?: Request
   ) {
     await assertOwnsCategory(data?.category, userId);
-    const expense = await Expense.findOne({ _id: id, user: userId });
-    if (!expense) return null;
-
-    const currentVersion = expense._version || 0;
 
     const updated = await Expense.findOneAndUpdate(
-      { _id: id, user: userId },
-      {
-        ...data,
-        _syncStatus: 'synced',
-        _lastModified: new Date(),
-        _version: currentVersion + 1,
-      },
+      { _id: id, user: userId, _isDeleted: { $ne: true } },
+      revisionUpdate(data),
       { returnDocument: 'after', runValidators: true }
     ).populate('category');
+    if (!updated) return null;
 
     await auditAndNotifyStaff({
       req,
@@ -232,11 +225,7 @@ export class ExpenseService {
     // Soft delete for sync purposes
     const deleted = await Expense.findOneAndUpdate(
       { _id: id, user: userId },
-      {
-        _isDeleted: true,
-        _syncStatus: 'synced',
-        _lastModified: new Date(),
-      },
+      revisionUpdate({}, { _isDeleted: true }),
       { returnDocument: 'after' }
     );
 

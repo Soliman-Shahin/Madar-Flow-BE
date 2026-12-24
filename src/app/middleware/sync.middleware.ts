@@ -98,6 +98,11 @@ export const handleSyncError = (
       return;
     }
 
+    if (raw.includes('Category not found')) {
+      sendError(res, 'Category not found', 400, 'SYNC_CATEGORY_NOT_FOUND');
+      return;
+    }
+
     // Update sync metadata with error
     const userId = (req as any).user?._id;
     if (userId) {
