@@ -24,3 +24,23 @@ jobs:
         run: npm run build
       - name: Tests
         run: npm test
+      # The collection is generated here, and runs against an in-memory database with throwaway secrets.
+      - name: API collection (Newman)
+        env:
+          QA_PORT: 3100
+        run: |
+          export QA_PASSWORD="$(openssl rand -hex 16)Aa1!"
+          node scripts/qa-server.cjs > qa-server.log 2>&1 &
+          timeout 180 bash -c 'until curl -fs localhost:3100/health/ready > /dev/null; do sleep 2; done'
+          node scripts/build-postman-catalog.cjs
+          node scripts/build-postman-collection.cjs
+          consent() { node -p "require('./dist/app/config/consent.config').CONSENT_VERSIONS.$1"; }
+          npx newman run postman/collection.json --ignore-redirects \
+            --env-var baseUrl=http://localhost:3100/v1 \
+            --env-var deviceId=ci-device --env-var pushPlatform=android \
+            --env-var termsVersion="$(consent terms)" --env-var privacyVersion="$(consent privacy)" \
+            --env-var qaEmail=qa-user-free@madarflow.test --env-var qaPassword="$QA_PASSWORD" \
+            --env-var qaEmail2=qa-user-pro@madarflow.test --env-var qaPassword2="$QA_PASSWORD"
+      - name: Backend log
+        if: failure()
+        run: tail -n 200 qa-server.log || true
