@@ -51,6 +51,7 @@ async function seedAdmin() {
       existing.role = UserRole.Admin;
       existing.isActive = true;
       existing.password = hashedPassword;
+      existing.emailVerified = true;
       existing.sessions = [];
       existing.image = undefined;
       await existing.save();
@@ -63,6 +64,7 @@ async function seedAdmin() {
         password: hashedPassword,
         role: UserRole.Admin,
         isActive: true,
+        emailVerified: true,
         plan: PlanSlug.Free,
         customPermissions: [],
         sessions: [],

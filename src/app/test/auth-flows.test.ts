@@ -230,6 +230,7 @@ describe('password reset', () => {
 
     const saved = (await User.findById(user._id))!;
     expect(saved.sessions).toHaveLength(0);
+    expect(saved.emailVerified).toBe(true);
     expect(await bcrypt.compare(NEW, saved.password)).toBe(true);
     const old = await request(app)
       .get('/v1/protected')

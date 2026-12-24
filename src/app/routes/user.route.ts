@@ -27,6 +27,7 @@ import {
   revokeCurrentBiometric,
 } from '../controllers';
 import { UserService } from '../services/user.service';
+import { normalizeEmail } from '../shared/email';
 import {
   asksForCookieTransport,
   setRefreshCookie,
@@ -497,10 +498,8 @@ router.post('/auth/google/native', async (req: Request, res: Response) => {
         (user as any).image = await resolveGoogleAvatar(picture);
         mutated = true;
       }
-      if (emailVerified !== undefined && user.emailVerified !== emailVerified) {
-        (user as any).emailVerified = emailVerified;
-        mutated = true;
-      }
+      if (emailVerified && normalizeEmail(email) === user.email)
+        await UserService.proveEmail(user);
       if (mutated) await (user as any).save();
     }
 

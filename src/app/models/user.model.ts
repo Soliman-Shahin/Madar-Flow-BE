@@ -81,7 +81,7 @@ export function canAssignRole(
   return assignWeight <= ROLE_WEIGHTS[UserRole.Admin];
 }
 
-enum SignupType {
+export enum SignupType {
   Normal = 'normal',
   Facebook = 'facebook',
   Google = 'google',

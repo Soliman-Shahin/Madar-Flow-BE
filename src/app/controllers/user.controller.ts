@@ -393,6 +393,7 @@ const resetPassword = async (req: CustomRequest, res: Response) => {
         'PASSWORD_RESET_INVALID'
       );
     user.password = await bcrypt.hash(password, SALT_ROUNDS);
+    user.emailVerified = true; // the link came from this mailbox
     user.sessions = [];
     user.passwordResetTokenHash = undefined;
     user.passwordResetExpiresAt = undefined;

@@ -1,7 +1,12 @@
 import request from 'supertest';
 import passport from 'passport';
 import { configureExpressApp } from '../app';
+import bcrypt from 'bcryptjs';
 import { Category, User } from '../models';
+import { DevicePushToken } from '../models/device-push-token.model';
+import { BiometricCredentialService } from '../services/biometric-credential.service';
+import { UserService } from '../services/user.service';
+import { PlanSlug } from '../types/plan.types';
 import { CONSENT_VERSIONS } from '../config/consent.config';
 import { encryptCryptoJS } from '../shared/encryption-cryptojs-compat';
 import { planService } from '../services/plan.service';
@@ -171,6 +176,111 @@ describe('who a Google token may sign in as', () => {
       );
     }
   );
+
+  describe('a password set at sign-up by someone who never proved the e-mail', () => {
+    const PASSWORD = 'Squatter-Password-42!';
+    const signIn = {
+      phone: async () => {
+        mockGoogle(googleInfo());
+        expect((await nativeLogin()).status).toBe(200);
+      },
+      web: async () => {
+        expect(await webSignIn('native-user@example.test', true)).toBeTruthy();
+      },
+    };
+    const passwordAccount = async (over = {}) => {
+      const user = await User.create({
+        email: 'native-user@example.test',
+        password: await bcrypt.hash(PASSWORD, 4),
+        plan: PlanSlug.Pro, // the free plan allows one device, which would end sessions by itself
+        ...over,
+      });
+      const access = (
+        await UserService.createAuthenticatedSession(user, 'password')
+      ).accessToken;
+      const deviceId = 'device-1';
+      const credential = await BiometricCredentialService.enroll(
+        user._id.toString(),
+        deviceId,
+        'phone',
+        'android'
+      );
+      await DevicePushToken.create({
+        userId: user._id,
+        deviceId,
+        token: `push-${user._id}`,
+        platform: 'android',
+      });
+      const works = async () => ({
+        password: await UserService.validateUserCredentials(
+          user.email,
+          PASSWORD
+        ).then(
+          () => true,
+          () => false
+        ),
+        session:
+          (
+            await request(app)
+              .get('/v1/user/me')
+              .set('Authorization', `Bearer ${access}`)
+          ).status === 200,
+        biometric: !!(await BiometricCredentialService.findAndMarkUsed(
+          deviceId,
+          credential
+        )),
+        push: !!(await DevicePushToken.findOne({
+          userId: user._id,
+          active: true,
+        })),
+      });
+      return { id: user._id, works };
+    };
+    const all = (value: boolean) => ({
+      password: value,
+      session: value,
+      biometric: value,
+      push: value,
+    });
+
+    it.each([
+      ['phone', {}],
+      ['web', {}],
+      ['phone', { socialId: 'google-sub-1' }],
+      ['web', { socialId: 'web-sub' }],
+    ] as const)('%s sign-in ends it (%j)', async (where, over) => {
+      const account = await passwordAccount(over);
+      expect(await account.works()).toEqual(all(true));
+      await signIn[where]();
+      expect(await account.works()).toEqual(all(false));
+      expect(await User.findById(account.id)).toMatchObject({
+        emailVerified: true,
+        signupType: 'google',
+      });
+    });
+
+    it.each(['phone', 'web'] as const)(
+      '%s sign-in keeps the password of a proven e-mail',
+      async (where) => {
+        const account = await passwordAccount({ emailVerified: true });
+        await signIn[where]();
+        expect(await account.works()).toEqual(all(true));
+        expect((await User.findById(account.id))?.signupType).toBe('normal');
+      }
+    );
+
+    it('a later Google sign-in does not end the sessions Google opened', async () => {
+      await passwordAccount();
+      mockGoogle(googleInfo());
+      const first = await nativeLogin();
+      await signIn.phone();
+      await signIn.web();
+      const me = await request(app)
+        .get('/v1/user/me')
+        .set('Authorization', `Bearer ${first.body.data.tokens.accessToken}`);
+      expect(me.status).toBe(200);
+    });
+  });
 
   describe('when GOOGLE_WEB_CLIENT_ID is not set', () => {
     const own = process.env.GOOGLE_CLIENT_ID;

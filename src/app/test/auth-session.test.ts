@@ -127,6 +127,7 @@ describe('AUTH.1 session contract', () => {
   });
   it('native Google issues the same hashed format and preserves other sessions', async () => {
     const { user, token } = await session();
+    await User.updateOne({ _id: user._id }, { emailVerified: true });
     jest.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
