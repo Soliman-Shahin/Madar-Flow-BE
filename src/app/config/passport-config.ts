@@ -2,6 +2,7 @@ import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import { User } from '../models';
 import { UserService } from '../services/user.service';
+import { normalizeEmail } from '../shared/email';
 import dotenv from 'dotenv';
 import logger from '../utils/logger';
 import { hasStoredAvatar, resolveGoogleAvatar } from '../utils/avatar.util';
@@ -35,6 +36,12 @@ passport.use(
             updated = true;
           }
           if (updated) await existingBySocial.save();
+          const google = (profile as any)._json;
+          if (
+            google?.email_verified === true &&
+            normalizeEmail(google.email) === existingBySocial.email
+          )
+            await UserService.proveEmail(existingBySocial);
           return done(null, existingBySocial);
         }
 
@@ -48,19 +55,13 @@ passport.use(
           const existingByEmail = await UserService.findByEmail(email);
           if (existingByEmail) {
             existingByEmail.socialId = profile.id;
-            // Preserve existing signupType if it was already social; otherwise set to google
-            if (
-              !existingByEmail.signupType ||
-              existingByEmail.signupType === 'normal'
-            ) {
-              existingByEmail.signupType = profile.provider as any;
-            }
             const photo =
               (profile.photos && profile.photos[0]?.value) || undefined;
             if (!existingByEmail.username && profile.displayName)
               existingByEmail.username = profile.displayName;
             if (!hasStoredAvatar(existingByEmail.image) && photo)
               existingByEmail.image = await resolveGoogleAvatar(photo);
+            await UserService.proveEmail(existingByEmail);
             await existingByEmail.save();
             return done(null, existingByEmail);
           }

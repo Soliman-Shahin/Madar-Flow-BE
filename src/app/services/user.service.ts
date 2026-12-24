@@ -1,10 +1,13 @@
 import { errorMessage } from '../shared/errors';
-import { User, UserDocument } from '../models/user.model';
+import { SignupType, User, UserDocument } from '../models/user.model';
+import { DevicePushToken } from '../models/device-push-token.model';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { config } from 'dotenv';
 import { NotificationService } from './notification.service';
+import { BiometricCredentialService } from './biometric-credential.service';
+import { getSocketService } from './socket.service';
 import logger from './logger.service';
 import { QueryFilter } from 'mongoose';
 import { normalizeEmail } from '../shared/email';
@@ -439,6 +442,45 @@ export class UserService {
   static async removeAllRefreshTokens(user: UserDocument): Promise<void> {
     user.sessions = [];
     await user.save();
+  }
+
+  /**
+   * Google has proven that the person signing in owns this account's e-mail. Sign-up never asked for
+   * proof, so a password set before may be a stranger's: it stops working, and so does every device it opened.
+   */
+  static async proveEmail(user: UserDocument): Promise<void> {
+    // not emailVerified: older Google sign-ins set it and left the password working
+    if (user.emailProvenAt) return;
+    user.emailVerified = true;
+    user.emailProvenAt = new Date();
+    if (!user.password) {
+      await user.save();
+      return;
+    }
+    user.signupType = SignupType.Google;
+    user.set('password', undefined);
+    await this.endAllAccess(user, 'email_proven');
+  }
+
+  /** Saves the user with every way in closed: sessions, fingerprint, push and live connections. */
+  static async endAllAccess(user: UserDocument, reason: string): Promise<void> {
+    const id = user._id.toString();
+    user.sessions = [];
+    await BiometricCredentialService.revokeAllForUser(id, reason);
+    await DevicePushToken.updateMany(
+      { userId: user._id, active: true },
+      {
+        active: false,
+        invalidatedAt: new Date(),
+        invalidReason: reason,
+      }
+    );
+    await user.save();
+    try {
+      getSocketService().disconnectUser(id);
+    } catch {
+      // Socket.IO is not initialised in scripts and tests.
+    }
   }
 
   static hashPasswordResetToken(token: string): string {

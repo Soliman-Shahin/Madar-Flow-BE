@@ -2,6 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { Category, User } from '../models';
+import { DevicePushToken } from '../models/device-push-token.model';
 import userRoutes from '../routes/user.route';
 import { advancedEncryptionMiddleware } from '../middleware/encryption-advanced.middleware';
 import { encryptCryptoJS } from '../shared/encryption-cryptojs-compat';
@@ -215,6 +216,12 @@ describe('password reset', () => {
   it('resets once, revokes every session and access token, and burns the token', async () => {
     const user = (await User.findOne({ email: 'reset@example.test' }))!;
     await user.createSession();
+    await DevicePushToken.create({
+      userId: user._id,
+      deviceId: 'old-phone',
+      token: 'old-push-token',
+      platform: 'android',
+    });
     const oldAccess = await (await User.findById(
       user._id
     ))!.generateAccessAuthToken();
@@ -230,6 +237,11 @@ describe('password reset', () => {
 
     const saved = (await User.findById(user._id))!;
     expect(saved.sessions).toHaveLength(0);
+    expect(saved.emailVerified).toBe(true);
+    expect(saved.emailProvenAt).toBeInstanceOf(Date);
+    expect(
+      await DevicePushToken.countDocuments({ userId: user._id, active: true })
+    ).toBe(0);
     expect(await bcrypt.compare(NEW, saved.password)).toBe(true);
     const old = await request(app)
       .get('/v1/protected')

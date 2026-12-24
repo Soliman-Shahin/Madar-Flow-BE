@@ -81,7 +81,7 @@ export function canAssignRole(
   return assignWeight <= ROLE_WEIGHTS[UserRole.Admin];
 }
 
-enum SignupType {
+export enum SignupType {
   Normal = 'normal',
   Facebook = 'facebook',
   Google = 'google',
@@ -128,6 +128,8 @@ interface UserDocument extends Document {
   salary?: Array<{ label: string; amount: number; accountId?: string }>;
   currency?: string;
   emailVerified?: boolean;
+  /** When the owner proved the e-mail; a password older than this is never trusted. */
+  emailProvenAt?: Date;
   termsAcceptedAt?: Date;
   termsVersion?: string;
   privacyAcceptedAt?: Date;
@@ -207,6 +209,7 @@ const UserSchema = new Schema<UserDocument>(
     ],
     currency: String,
     emailVerified: { type: Boolean, default: false },
+    emailProvenAt: Date,
     termsAcceptedAt: Date,
     termsVersion: String,
     privacyAcceptedAt: Date,
