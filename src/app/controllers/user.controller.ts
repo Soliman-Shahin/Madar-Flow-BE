@@ -172,7 +172,10 @@ const login = async (req: CustomRequest, res: Response) => {
       ip,
     });
 
-    if (user.twoFactorEnabled)
+    if (
+      user.twoFactorEnabled &&
+      !(await TwoFactorService.isTrusted(user._id, req.body?.trustedDevice))
+    )
       return sendSuccess(
         res,
         {

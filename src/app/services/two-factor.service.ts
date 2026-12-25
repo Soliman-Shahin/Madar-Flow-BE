@@ -7,6 +7,8 @@ import {
 } from '../models/two-factor-challenge.model';
 import { base32Encode, matchTotp } from '../shared/totp';
 import { BRAND } from '../config/brand.config';
+import { MailService, SecurityEvent } from './mail.service';
+import logger from './logger.service';
 
 type UserId = Types.ObjectId | string;
 
@@ -15,6 +17,8 @@ const CHALLENGE_ATTEMPTS = 5;
 const ACCOUNT_FAILURES = 10;
 const LOCK_MS = 15 * 60 * 1000;
 const RECOVERY_CODES = 8;
+const TRUST_DAYS = 30;
+const TRUSTED_DEVICES = 10;
 
 const sha256 = (value: string) =>
   crypto.createHash('sha256').update(value).digest('hex');
@@ -62,6 +66,17 @@ function newRecoveryCodes() {
   return { codes, hashes: codes.map((c) => sha256(normalizeRecovery(c))) };
 }
 
+/** Tells the account owner by e-mail. A mail failure never undoes the change. */
+async function alert(userId: UserId, event: SecurityEvent, detail?: string) {
+  try {
+    const user = await User.findById(userId).select('email').lean();
+    if (user?.email)
+      await MailService.sendSecurityAlert(user.email, event, detail);
+  } catch {
+    logger.warn('Security alert e-mail failed', { event });
+  }
+}
+
 export class TwoFactorService {
   static available(): boolean {
     return encryptionKey() !== null;
@@ -104,15 +119,18 @@ export class TwoFactorService {
         },
       }
     );
-    return result.modifiedCount ? codes : null;
+    if (!result.modifiedCount) return null;
+    await alert(userId, 'two_factor_enabled');
+    return codes;
   }
 
   static async disable(userId: UserId): Promise<void> {
-    await User.updateOne(
-      { _id: userId },
+    const result = await User.updateOne(
+      { _id: userId, twoFactorEnabled: true },
       { $set: { twoFactorEnabled: false }, $unset: { twoFactor: 1 } }
     );
     await TwoFactorChallenge.deleteMany({ userId });
+    if (result.modifiedCount) await alert(userId, 'two_factor_disabled');
   }
 
   static async regenerateRecoveryCodes(userId: string): Promise<string[]> {
@@ -121,6 +139,7 @@ export class TwoFactorService {
       { _id: userId, twoFactorEnabled: true },
       { $set: { 'twoFactor.recoveryHashes': hashes } }
     );
+    await alert(userId, 'recovery_codes_replaced');
     return codes;
   }
 
@@ -155,6 +174,8 @@ export class TwoFactorService {
         { $pull: { 'twoFactor.recoveryHashes': hash } }
       );
       accepted = spent.modifiedCount > 0;
+      if (accepted)
+        void alert(userId, 'recovery_code_used', String(state.recoveryHashes!.length - 1));
     }
 
     if (accepted) {
@@ -170,7 +191,7 @@ export class TwoFactorService {
       { $inc: { 'twoFactor.failures': 1 } },
       { returnDocument: 'after' }
     ).select('+twoFactor');
-    if ((failed?.twoFactor?.failures ?? 0) >= ACCOUNT_FAILURES)
+    if ((failed?.twoFactor?.failures ?? 0) >= ACCOUNT_FAILURES) {
       await User.updateOne(
         { _id: userId },
         {
@@ -180,7 +201,61 @@ export class TwoFactorService {
           },
         }
       );
+      void alert(userId, 'two_factor_locked');
+    }
     return 'wrong';
+  }
+
+  /** Lets this phone skip the code for a while; returns the token it must keep. */
+  static async trustDevice(userId: UserId, label?: string): Promise<string> {
+    const token = crypto.randomBytes(32).toString('hex');
+    const now = Date.now();
+    await User.updateOne(
+      { _id: userId, twoFactorEnabled: true },
+      {
+        $push: {
+          'twoFactor.trustedDevices': {
+            $each: [
+              {
+                hash: sha256(token),
+                label,
+                createdAt: new Date(now),
+                expiresAt: new Date(now + TRUST_DAYS * 86_400_000),
+              },
+            ],
+            $slice: -TRUSTED_DEVICES,
+          },
+        },
+      }
+    );
+    await alert(userId, 'device_trusted', label);
+    return token;
+  }
+
+  static async isTrusted(userId: UserId, token: unknown): Promise<boolean> {
+    if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return false;
+    return !!(await User.exists({
+      _id: userId,
+      // Staff always type the code.
+      role: 'user',
+      'twoFactor.trustedDevices': {
+        $elemMatch: { hash: sha256(token), expiresAt: { $gt: new Date() } },
+      },
+    }));
+  }
+
+  static async trustedDevices(userId: UserId) {
+    const user = await User.findById(userId).select('+twoFactor').lean();
+    return (user?.twoFactor?.trustedDevices ?? [])
+      .filter((d) => d.expiresAt.getTime() > Date.now())
+      .map(({ label, createdAt, expiresAt }) => ({ label, createdAt, expiresAt }));
+  }
+
+  static async forgetDevices(userId: UserId): Promise<void> {
+    await User.updateOne(
+      { _id: userId },
+      { $unset: { 'twoFactor.trustedDevices': 1 } }
+    );
   }
 
   static async createChallenge(

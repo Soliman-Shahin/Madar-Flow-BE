@@ -1,4 +1,3 @@
-import bcrypt from 'bcryptjs';
 import { Request, Response, Router, RequestHandler } from 'express';
 import {
   AuthenticatedRequest,
@@ -19,6 +18,11 @@ import {
 import { TwoFactorService } from '../services/two-factor.service';
 import { UserService } from '../services/user.service';
 import { sendError, sendSuccess } from '../shared/helper';
+import {
+  GOOGLE_METHODS,
+  passwordMatches,
+  signedInRecently,
+} from '../shared/reauth';
 import { staffTwoFactorRequired } from '../shared/two-factor-policy';
 import { clientPlatform, describeDevice } from '../utils/device.util';
 
@@ -31,16 +35,6 @@ const wrongCode = (res: Response, result: 'wrong' | 'locked') =>
   result === 'locked'
     ? sendError(res, 'Too many wrong codes. Try again later', 429, 'TWO_FACTOR_LOCKED')
     : sendError(res, 'Wrong code', 422, 'TWO_FACTOR_INVALID_CODE');
-
-const REAUTH_WINDOW_MS = 10 * 60 * 1000;
-const signedInRecently = (user: any, req: Request) => {
-  const { sessionId } = req as AuthenticatedRequest;
-  const session = user.sessions.find((s: any) => s.sessionId === sessionId);
-  // Google itself, not a fingerprint: an access token can enrol one of those.
-  if (!String(session?.method).startsWith('google_')) return false;
-  const signedInAt = session.createdAt?.getTime() ?? 0;
-  return Date.now() - signedInAt < REAUTH_WINDOW_MS;
-};
 
 const account = async (req: Request) => {
   const auth = req as AuthenticatedRequest;
@@ -60,6 +54,14 @@ const signedIn = (
     }
   },
 ];
+
+/** Changing the second factor asks for the password too, when there is one. */
+const wrongPassword = async (user: { password?: string }, req: Request) =>
+  !!user.password &&
+  !(await passwordMatches(user.password, req.body?.password));
+
+const invalidPassword = (res: Response) =>
+  sendError(res, 'Wrong password', 422, 'INVALID_PASSWORD');
 
 const audit = (req: Request, action: AuditAction) =>
   auditLogService
@@ -98,6 +100,11 @@ router.post('/verify', loginRateLimiter, async (req: Request, res: Response) => 
       );
     const cookieAuth = asksForCookieTransport(req);
     if (cookieAuth) setRefreshCookie(req, res, refreshToken);
+    // Phones only, and never staff: a browser keeps asking.
+    const trustToken =
+      !cookieAuth && req.body?.rememberDevice === true && user.role === 'user'
+        ? await TwoFactorService.trustDevice(user._id, describeDevice(req))
+        : undefined;
     res.setHeader('access-token', accessToken);
     if (!cookieAuth) res.setHeader('refresh-token', refreshToken);
     const full = await User.findById(user._id);
@@ -108,6 +115,7 @@ router.post('/verify', loginRateLimiter, async (req: Request, res: Response) => 
         user: publicUser,
         accessToken,
         ...(!cookieAuth ? { refreshToken } : {}),
+        ...(trustToken ? { trustToken } : {}),
       },
       'Authentication successful'
     );
@@ -128,6 +136,7 @@ router.get(
       recoveryCodesLeft: await TwoFactorService.recoveryCodesLeft(
         user._id.toString()
       ),
+      trustedDevices: await TwoFactorService.trustedDevices(user._id),
     });
   })
 );
@@ -142,13 +151,10 @@ router.post(
     const user = await account(req);
     if (user.twoFactorEnabled)
       return sendError(res, 'Already enabled', 409, 'TWO_FACTOR_ALREADY_ENABLED');
-    if (
-      user.password &&
-      !(await bcrypt.compare(String(req.body?.password ?? ''), user.password))
-    )
-      return sendError(res, 'Wrong password', 422, 'INVALID_PASSWORD');
+    if (await wrongPassword(user, req)) return invalidPassword(res);
     // With no password to ask for, only a sign-in made just now will do.
-    if (!user.password && !signedInRecently(user, req))
+    const { sessionId } = req as AuthenticatedRequest;
+    if (!user.password && !signedInRecently(user, sessionId, GOOGLE_METHODS))
       return sendError(res, 'Sign in again to turn this on', 403, 'REAUTH_REQUIRED');
     return sendSuccess(res, await TwoFactorService.beginSetup(user));
   })
@@ -182,6 +188,7 @@ router.post(
     const user = await account(req);
     if (user.role !== 'user' && staffTwoFactorRequired())
       return sendError(res, 'Staff accounts must keep two-factor sign-in', 403, 'TWO_FACTOR_REQUIRED');
+    if (await wrongPassword(user, req)) return invalidPassword(res);
     const result = await TwoFactorService.check(user._id, otpOf(req));
     if (result !== 'ok') return wrongCode(res, result);
     await TwoFactorService.disable(user._id);
@@ -195,6 +202,7 @@ router.post(
   strictAuthRateLimiter,
   ...signedIn(async (req, res) => {
     const auth = req as AuthenticatedRequest;
+    if (await wrongPassword(await account(req), req)) return invalidPassword(res);
     const result = await TwoFactorService.check(auth.user_id!, otpOf(req));
     if (result !== 'ok') return wrongCode(res, result);
     return sendSuccess(res, {
@@ -202,6 +210,15 @@ router.post(
         auth.user_id!
       ),
     });
+  })
+);
+
+router.post(
+  '/trusted-devices/forget',
+  ...signedIn(async (req, res) => {
+    const auth = req as AuthenticatedRequest;
+    await TwoFactorService.forgetDevices(auth.user_id!);
+    return sendSuccess(res, {});
   })
 );
 

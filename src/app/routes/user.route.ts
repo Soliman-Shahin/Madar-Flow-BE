@@ -368,6 +368,7 @@ router.post(
 );
 router.post(
   '/biometric/enroll',
+  loginRateLimiter,
   verifyAccessToken,
   validateRequestWithZod(biometricEnrollSchema),
   enrollBiometric as RequestHandler
@@ -516,7 +517,13 @@ router.post('/auth/google/native', loginRateLimiter, async (req: Request, res: R
 
     if (!user || user._isDeleted || user.isActive === false)
       return res.status(401).json({ message: 'Account unavailable' });
-    if (user.twoFactorEnabled)
+    if (
+      user.twoFactorEnabled &&
+      !(await TwoFactorService.isTrusted(
+        (user as any)._id,
+        req.body?.trustedDevice
+      ))
+    )
       return sendSuccess(res, {
         twoFactorRequired: true,
         challengeToken: await TwoFactorService.createChallenge(
