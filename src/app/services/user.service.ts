@@ -55,7 +55,8 @@ export class UserService {
       | 'google_native'
       | 'biometric',
     platform: 'web' | 'android' | 'ios' = 'web',
-    device?: string
+    device?: string,
+    biometricDeviceId?: string
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const refreshToken = await this.generateRefreshToken();
     const sessionId = await this.addRefreshToken(
@@ -66,7 +67,14 @@ export class UserService {
     );
     await User.updateOne(
       { _id: user._id, 'sessions.sessionId': sessionId },
-      { $set: { 'sessions.$.method': authenticationMethod } }
+      {
+        $set: {
+          'sessions.$.method': authenticationMethod,
+          ...(biometricDeviceId
+            ? { 'sessions.$.biometricDeviceId': biometricDeviceId }
+            : {}),
+        },
+      }
     );
     const accessToken = await this.generateAccessToken(user, sessionId);
     const occurredAt = new Date().toISOString();

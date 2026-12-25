@@ -66,6 +66,10 @@ export const enrollBiometric = async (
     label,
     platform
   );
+  await User.updateOne(
+    { _id: user._id, 'sessions.sessionId': req.sessionId },
+    { $set: { 'sessions.$.biometricDeviceId': deviceId } }
+  );
   await audit(req, AuditAction.BIOMETRIC_ENROLLED, req.user_id);
   return sendSuccess(
     res,
@@ -97,7 +101,7 @@ export const biometricSignIn = async (
       return sendError(res, failure, 401, 'BIOMETRIC_AUTH_FAILED');
     }
     await audit(req, AuditAction.BIOMETRIC_SIGNIN, user._id.toString());
-    return sendUserAndTokens(res, user, 'biometric', req);
+    return sendUserAndTokens(res, user, 'biometric', req, record.deviceId);
   } catch {
     await audit(req, AuditAction.BIOMETRIC_SIGNIN_FAILED, undefined, false);
     return sendError(res, failure, 401, 'BIOMETRIC_AUTH_FAILED');

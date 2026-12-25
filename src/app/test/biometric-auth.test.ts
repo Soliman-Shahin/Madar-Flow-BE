@@ -177,4 +177,29 @@ describe('AUTH.5 biometric sign-in backend', () => {
     ).toBe(2);
     expect(dispatch).not.toHaveBeenCalled();
   });
+
+  it('revokes other phones on remote sign-out, keeps this one', async () => {
+    const user = await account();
+    const enroll = async (deviceId: string) => {
+      const token = await access(user);
+      const response = await request(app)
+        .post('/v1/user/biometric/enroll')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ deviceId, label: deviceId, platform: 'android' });
+      return { token, credential: response.body.data.credential as string };
+    };
+    const signIn = (deviceId: string, credential: string) =>
+      request(app)
+        .post('/v1/user/biometric/signin')
+        .send({ deviceId, credential });
+    const lost = await enroll('lost-phone');
+    const mine = await enroll('my-phone');
+
+    const out = await request(app)
+      .delete('/v1/user/sessions/others')
+      .set('Authorization', `Bearer ${mine.token}`);
+    expect(out.status).toBe(200);
+    expect((await signIn('lost-phone', lost.credential)).status).toBe(401);
+    expect((await signIn('my-phone', mine.credential)).status).toBe(200);
+  });
 });

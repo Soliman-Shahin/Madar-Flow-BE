@@ -10,7 +10,8 @@ const sendUserAndTokens = async (
   res: Response,
   user: UserDocument,
   authenticationMethod: 'biometric' = 'biometric',
-  req?: Request
+  req?: Request,
+  biometricDeviceId?: string
 ) => {
   // Without the request the session falls back to "web", which is wrong for
   // a phone that signed in with its fingerprint.
@@ -18,7 +19,8 @@ const sendUserAndTokens = async (
     user,
     authenticationMethod,
     req ? clientPlatform(req) : 'web',
-    req ? describeDevice(req) : undefined
+    req ? describeDevice(req) : undefined,
+    biometricDeviceId
   );
   const userResponse = {
     user: omit(user.toJSON(), ['password', 'sessions']),
