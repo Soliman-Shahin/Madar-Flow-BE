@@ -1,4 +1,3 @@
-import _ from 'lodash';
 import logger from '../services/logger.service';
 import { Request, Response, NextFunction } from 'express';
 import {
@@ -90,34 +89,6 @@ export class SyncController {
     }
   }
 
-  // ==================== BULK SYNC ====================
-
-  async bulkSync(
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
-    try {
-      const userId = (req as any).user?._id || req.user_id;
-      const { entities } = req.body;
-
-      if (!entities || !Array.isArray(entities)) {
-        sendError(
-          res,
-          'Entities array is required',
-          400,
-          'SYNC_ENTITIES_REQUIRED'
-        );
-        return;
-      }
-
-      const result = await this.syncService.bulkSync(userId, entities);
-      sendSuccess(res, result, 'Bulk sync completed');
-    } catch (error) {
-      next(error);
-    }
-  }
-
   // ==================== CONFLICTS ====================
 
   async getConflicts(
@@ -163,109 +134,6 @@ export class SyncController {
       );
       sendSuccess(res, result, 'Conflict resolved successfully');
     } catch (error) {
-      next(error);
-    }
-  }
-
-  // ==================== SYNC METADATA ====================
-
-  async getSyncMetadata(
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
-    try {
-      const userId = (req as any).user?._id || req.user_id;
-      const metadata = await this.syncService.getSyncMetadata(userId);
-      sendSuccess(res, metadata, 'Sync metadata retrieved successfully');
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  async updateSyncMetadata(
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
-    try {
-      const userId = (req as any).user?._id || req.user_id;
-      // Only these: a `user` in the body would hand the row to another person.
-      const updates = _.pick(req.body, [
-        'lastSyncTime',
-        'totalEntities',
-        'pendingCount',
-        'conflictCount',
-        'errorCount',
-        'isOnline',
-        'isSyncing',
-      ]);
-
-      await this.syncService.updateSyncMetadata(userId, updates);
-      sendSuccess(res, { success: true }, 'Sync metadata updated successfully');
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  // ==================== CLEANUP ====================
-
-  async cleanupSyncData(
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
-    try {
-      const userId = (req as any).user?._id || req.user_id;
-      const { olderThanDays } = req.query;
-      const days = olderThanDays ? parseInt(olderThanDays as string) : 30;
-
-      await this.syncService.cleanupOldSyncData(userId, days);
-      sendSuccess(res, { success: true }, 'Sync data cleaned up successfully');
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  // ==================== FORCE SYNC ====================
-
-  async forceSync(
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
-    try {
-      const userId = (req as any).user?._id || req.user_id;
-
-      // Update metadata to indicate syncing
-      await this.syncService.updateSyncMetadata(userId, { isSyncing: true });
-
-      // Perform full sync
-      const pullResult = await this.syncService.pullData(userId, {});
-
-      // Update metadata to indicate sync complete
-      await this.syncService.updateSyncMetadata(userId, {
-        isSyncing: false,
-        lastSyncTime: new Date(),
-        totalEntities: pullResult.totalCount,
-      });
-
-      sendSuccess(
-        res,
-        {
-          success: true,
-          message: `Sync completed. ${pullResult.entities.length} entities synced.`,
-          entities: pullResult.entities.length,
-          totalCount: pullResult.totalCount,
-        },
-        'Force sync completed'
-      );
-    } catch (error) {
-      // Update metadata to indicate sync error
-      const userId = (req as any).user?._id || req.user_id;
-      if (userId) {
-        await this.syncService.updateSyncMetadata(userId, { isSyncing: false });
-      }
       next(error);
     }
   }

@@ -21,7 +21,6 @@ import {
   SyncConflict,
   SyncMetadata,
   SyncOperation,
-  TemporaryPermission,
   User,
   UserNotification,
   UserRole,
@@ -225,7 +224,6 @@ export class AccountDeletionService {
         UserNotification.deleteMany({ userId }),
         NotificationPreference.deleteMany({ userId }),
         GoogleOAuthExchange.deleteMany({ userId }),
-        TemporaryPermission.deleteMany({ userId }),
         AuditLog.updateMany(
           { actorId: id },
           { $unset: { actorEmail: '', userAgent: '' } }

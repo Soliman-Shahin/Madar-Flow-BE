@@ -24,11 +24,7 @@ const mounts = {
   'sync.route.ts': [{ variable: 'router', prefix: '/sync', tag: 'Sync' }],
   'admin.route.ts': [{ variable: 'router', prefix: '/admin', tag: 'Admin' }],
   'audit-log.route.ts': [{ variable: 'router', prefix: '/audit-logs', tag: 'Audit logs' }],
-  'cache.route.ts': [{ variable: 'router', prefix: '/cache', tag: 'Cache' }],
   'scope.route.ts': [{ variable: 'router', prefix: '/scopes', tag: 'Scopes' }],
-  'rate-limit.route.ts': [{ variable: 'router', prefix: '/rate-limits', tag: 'Rate limits' }],
-  'temporary-permission.route.ts': [{ variable: 'router', prefix: '/temporary-permissions', tag: 'Temporary permissions' }],
-  'permission-matrix.route.ts': [{ variable: 'router', prefix: '/permissions', tag: 'Permission matrix' }],
   'role.routes.ts': [{ variable: 'router', prefix: '/roles', tag: 'Roles' }],
   'notification.route.ts': [{ variable: 'router', prefix: '/notifications', tag: 'Notifications' }],
   'push-device.route.ts': [{ variable: 'router', prefix: '/push', tag: 'Push devices' }],
@@ -66,14 +62,9 @@ const SUMMARY_OVERRIDES = {
   'DELETE /user/sessions/others': 'Revoke other sessions',
   'GET /sync/pull': 'Pull sync changes',
   'POST /sync/push': 'Push sync operations',
-  'POST /sync/bulk': 'Bulk sync',
   'GET /sync/conflicts': 'List sync conflicts',
   'POST /sync/conflicts/resolve': 'Resolve sync conflict',
-  'GET /sync/metadata': 'Get sync metadata',
-  'PUT /sync/metadata': 'Update sync metadata',
-  'POST /sync/force-sync': 'Force full sync',
   'GET /sync/status': 'Get sync status',
-  'DELETE /sync/cleanup': 'Clean up old sync data',
   'POST /push/devices': 'Register push device',
   'DELETE /push/devices/{deviceId}': 'Deactivate push device',
   'POST /plans/upgrade': 'Upgrade plan (self-service)',
@@ -270,14 +261,8 @@ const requestContracts = {
   'POST /sync/push': {
     body: jsonRequest({ entities: { type: 'array', minItems: 0, items: { type: 'object', required: ['_entityType', '_id'], properties: { _entityType: string('Sync entity type.', { enum: ['expense', 'category', 'user'] }), _id: string('Client entity ID.') }, additionalProperties: true } } }, ['entities'], { entities: [{ _entityType: 'expense', _id: '{{clientEntityId}}' }] }),
   },
-  'POST /sync/bulk': {
-    body: jsonRequest({ entities: { type: 'array', items: { type: 'object', additionalProperties: true } } }, ['entities'], { entities: [] }),
-  },
   'POST /sync/conflicts/resolve': {
     body: jsonRequest({ entityId: string('Conflicted entity identifier.'), entityType: string('Entity type.', { enum: ['expense', 'category', 'user'] }), resolution: string('Resolution strategy.', { enum: ['local', 'server', 'merge'] }), mergedData: { type: 'object', additionalProperties: true, description: 'Required by clients selecting merge; optional for other strategies.' } }, ['entityId', 'entityType', 'resolution'], { entityId: '{{clientEntityId}}', entityType: 'expense', resolution: 'server' }),
-  },
-  'PUT /sync/metadata': {
-    body: jsonRequest({ lastSyncTime: string('Last completed sync time.', { format: 'date-time' }), totalEntities: integer('Non-negative entity count.', { minimum: 0 }), pendingCount: integer('Non-negative pending count.', { minimum: 0 }), conflictCount: integer('Non-negative conflict count.', { minimum: 0 }), errorCount: integer('Non-negative error count.', { minimum: 0 }), isOnline: boolean('Client connectivity state.'), isSyncing: boolean('Whether a sync is running.') }, [], { isOnline: true, isSyncing: false, totalEntities: 0 }),
   },
   'POST /admin/users': {
     body: jsonRequest({ email: string('New account email.', { format: 'email', example: 'new-user@example.test' }), password: string('Initial password.', { format: 'password', example: '{{initialPassword}}' }), role: string('Role allowed by the acting Admin role.', { example: 'user' }), username: string('Optional username.', { example: 'new-user' }) }, ['email', 'password'], { email: 'new-user@example.test', password: '{{initialPassword}}', role: 'user', username: 'new-user' }),
@@ -301,25 +286,8 @@ const requestContracts = {
   'PUT /admin/plans/{id}': {
     body: jsonRequest({ name: string('Display plan name.'), description: string('Plan description.'), price: { type: 'number', minimum: 0 }, currency: string('ISO currency code.'), billingCycle: string('Billing cycle.', { enum: ['monthly', 'yearly', 'lifetime'] }), limits: { type: 'object', additionalProperties: true }, features: { type: 'array', items: { type: 'string' } }, isActive: boolean('Selectable/visible flag.'), isPopular: boolean('Pricing-page highlight flag.'), order: integer('Display order.') }, [], { description: 'Updated local example' }),
   },
-  'POST /cache/invalidate-users': {
-    body: jsonRequest({ userIds: { type: 'array', items: { type: 'string' }, description: 'User IDs whose permission/cache entries should be invalidated.' } }, ['userIds'], { userIds: ['{{userId}}'] }),
-    note: 'Invalidates server-side cache entries; does not change persisted user data.',
-  },
-  'POST /cache/warmup': {
-    body: jsonRequest({ userIds: { type: 'array', items: { type: 'string' }, description: 'User IDs to warm in cache.' } }, ['userIds'], { userIds: ['{{userId}}'] }),
-    note: 'SuperAdmin-only operational action. Warms cache entries and may increase backend load.',
-  },
   'POST /scopes/missing': {
     body: jsonRequest({ scopes: { type: 'array', items: { type: 'string' }, description: "Scope names to compare with the current user's scopes." } }, ['scopes'], { scopes: ['expenses:read'] }),
-  },
-  'POST /temporary-permissions': {
-    body: jsonRequest({ userId: string('Target account ID.', { example: '{{userId}}' }), permission: string('Permission identifier defined by the backend.', { example: 'EXPENSE_READ' }), startDate: string('Start timestamp.', { format: 'date-time' }), endDate: string('End timestamp.', { format: 'date-time' }), reason: string('Reason for the temporary grant.'), metadata: { type: 'object', additionalProperties: true } }, ['userId', 'permission', 'startDate', 'endDate'], { userId: '{{userId}}', permission: 'EXPENSE_READ', startDate: '2026-10-30T00:00:00.000Z', endDate: '2026-10-31T00:00:00.000Z', reason: 'Local test' }),
-  },
-  'DELETE /temporary-permissions/{id}': {
-    body: jsonRequest({ reason: string('Optional revocation reason.') }, [], { reason: 'Local test' }),
-  },
-  'PATCH /temporary-permissions/{id}/extend': {
-    body: jsonRequest({ newEndDate: string('New expiry timestamp.', { format: 'date-time' }), reason: string('Optional reason.') }, ['newEndDate'], { newEndDate: '2026-11-01T00:00:00.000Z', reason: 'Local test' }),
   },
   'POST /admin/analytics/reports': {
     note: 'Creates a recurring email delivery to the signed-in Admin’s verified address. This request changes scheduled-job state; use a local/test workspace when exercising it.',
@@ -385,23 +353,6 @@ const queryContracts = {
     { name: 'entityType', schema: string('Filter entity type.', { enum: ['expense', 'category', 'user'] }) },
     { name: 'limit', schema: integer('Maximum 100 rows.', { minimum: 1, maximum: 100 }) },
     { name: 'offset', schema: integer('Offset.', { minimum: 0 }) },
-  ],
-  'DELETE /sync/cleanup': [
-    { name: 'olderThanDays', schema: integer('Age threshold in days.', { minimum: 1, maximum: 365 }) },
-  ],
-  'GET /temporary-permissions/expiring-soon': [
-    { name: 'hours', schema: integer('Look-ahead window in hours.', { default: 24 }) },
-  ],
-  'GET /permissions/export': [
-    { name: 'format', schema: string('Export format.', { enum: ['json', 'csv', 'markdown'], default: 'json' }) },
-  ],
-  'GET /permissions/compare/plans': [
-    { name: 'plan1', required: true, schema: string('First plan slug.', { enum: ['free', 'pro', 'premium'] }) },
-    { name: 'plan2', required: true, schema: string('Second plan slug.', { enum: ['free', 'pro', 'premium'] }) },
-  ],
-  'GET /permissions/compare/roles': [
-    { name: 'role1', required: true, schema: string('First role name.') },
-    { name: 'role2', required: true, schema: string('Second role name.') },
   ],
   'GET /admin/analytics': [
     { name: 'days', schema: string('Preset complete UTC day window.', { enum: ['7', '30', '90'] }) },
@@ -517,17 +468,14 @@ const standardEnvelopeRouteFiles = new Set([
   ...Object.keys(money.mounts).filter((file) => !file.includes('page')),
   'admin.route.ts',
   'audit-log.route.ts',
-  'cache.route.ts',
   'category.route.ts',
   'expense.route.ts',
   'plan.route.ts',
   'app-settings.route.ts',
   'sync.route.ts',
-  'temporary-permission.route.ts',
   'scope.route.ts',
   'role.routes.ts',
   'push-device.route.ts',
-  'rate-limit.route.ts',
 ]);
 const standardEnvelopeOperations = new Set([
   'POST /user/signup',
@@ -695,49 +643,6 @@ const explicitResponseContracts = {
     '400': responseRef('Invalid token or missing legal consent.', 'GoogleNativeAuthError'),
     '401': responseRef('Google account is not available.', 'SimpleMessageError'),
     '500': responseRef('Google token verification or authentication failed.', 'ApiErrorEnvelope'),
-  },
-  'GET /permissions/matrix': {
-    '200': responseRef('Permission, plan, role, scope, and metadata matrix.', 'PermissionMatrixEnvelope'),
-    '500': responseRef('Matrix generation failed.', 'PermissionMatrixErrorEnvelope'),
-  },
-  'GET /permissions/summary': {
-    '200': responseRef('Counts and most/least common plan permissions.', 'PermissionSummaryEnvelope'),
-    '500': responseRef('Permission summary generation failed.', 'PermissionMatrixErrorEnvelope'),
-  },
-  'GET /permissions/visualization': {
-    '200': responseRef('Permission group, plan, role, and coverage chart data.', 'PermissionVisualizationEnvelope'),
-    '500': responseRef('Visualization data generation failed.', 'PermissionMatrixErrorEnvelope'),
-  },
-  'GET /permissions/export': {
-    '200': {
-      description: 'Permission matrix export. The response media type and download filename depend on format.',
-      content: {
-        'application/json': { schema: { $ref: '#/components/schemas/PermissionMatrix' } },
-        'text/csv': { schema: { type: 'string' } },
-        'text/markdown': { schema: { type: 'string' } },
-      },
-    },
-    '500': responseRef('Permission matrix export failed.', 'PermissionMatrixErrorEnvelope'),
-  },
-  'GET /permissions/compare/plans': {
-    '200': responseRef('Common, unique, and shared permissions for the two plans.', 'PermissionComparisonEnvelope'),
-    '400': responseRef('Both plan query parameters are required.', 'PermissionMatrixMessageError'),
-    '500': responseRef('Plan comparison failed.', 'PermissionMatrixErrorEnvelope'),
-  },
-  'GET /permissions/compare/roles': {
-    '200': responseRef('Common, unique, and shared permissions for the two roles.', 'PermissionComparisonEnvelope'),
-    '400': responseRef('Both role query parameters are required.', 'PermissionMatrixMessageError'),
-    '500': responseRef('Role comparison failed.', 'PermissionMatrixErrorEnvelope'),
-  },
-  'GET /permissions/plan/{slug}': {
-    '200': responseRef('Plan details and its permission entries.', 'PlanPermissionDetailsEnvelope'),
-    '404': responseRef('The selected plan does not exist.', 'PermissionMatrixMessageError'),
-    '500': responseRef('Plan permission lookup failed.', 'PermissionMatrixErrorEnvelope'),
-  },
-  'GET /permissions/role/{role}': {
-    '200': responseRef('Role details and its permission entries.', 'RolePermissionDetailsEnvelope'),
-    '404': responseRef('The selected role does not exist.', 'PermissionMatrixMessageError'),
-    '500': responseRef('Role permission lookup failed.', 'PermissionMatrixErrorEnvelope'),
   },
 };
 
@@ -1052,119 +957,6 @@ spec.components.schemas = {
   },
   GoogleNativeAuthError: {
     oneOf: [{ $ref: '#/components/schemas/SimpleMessageError' }, { $ref: '#/components/schemas/ApiErrorEnvelope' }],
-  },
-  PermissionMatrixEntry: {
-    type: 'object',
-    required: ['permission', 'group', 'description', 'plans', 'roles', 'scopes'],
-    properties: {
-      permission: { type: 'string' },
-      group: { type: 'string' },
-      description: { type: 'string' },
-      plans: { type: 'object', additionalProperties: { type: 'boolean' } },
-      roles: { type: 'object', additionalProperties: { type: 'boolean' } },
-      scopes: { type: 'array', items: { type: 'string' } },
-    },
-  },
-  PermissionMatrixPlan: {
-    type: 'object', required: ['slug', 'name', 'permissions'],
-    properties: {
-      slug: { type: 'string', enum: ['free', 'pro', 'premium'] },
-      name: { type: 'string' },
-      permissions: { type: 'array', items: { type: 'string' } },
-    },
-  },
-  PermissionMatrixRole: {
-    type: 'object', required: ['role', 'permissions'],
-    properties: { role: { type: 'string' }, permissions: { type: 'array', items: { type: 'string' } } },
-  },
-  PermissionMatrixScope: {
-    type: 'object', required: ['scope', 'permissions'],
-    properties: { scope: { type: 'string' }, permissions: { type: 'array', items: { type: 'string' } } },
-  },
-  PermissionMatrixMetadata: {
-    type: 'object', required: ['totalPermissions', 'totalPlans', 'totalRoles', 'totalScopes', 'generatedAt'],
-    properties: {
-      totalPermissions: { type: 'integer', minimum: 0 },
-      totalPlans: { type: 'integer', minimum: 0 },
-      totalRoles: { type: 'integer', minimum: 0 },
-      totalScopes: { type: 'integer', minimum: 0 },
-      generatedAt: { type: 'string', format: 'date-time' },
-    },
-  },
-  PermissionMatrix: {
-    type: 'object', required: ['permissions', 'plans', 'roles', 'scopes', 'metadata'],
-    properties: {
-      permissions: { type: 'array', items: { $ref: '#/components/schemas/PermissionMatrixEntry' } },
-      plans: { type: 'array', items: { $ref: '#/components/schemas/PermissionMatrixPlan' } },
-      roles: { type: 'array', items: { $ref: '#/components/schemas/PermissionMatrixRole' } },
-      scopes: { type: 'array', items: { $ref: '#/components/schemas/PermissionMatrixScope' } },
-      metadata: { $ref: '#/components/schemas/PermissionMatrixMetadata' },
-    },
-  },
-  PermissionMatrixEnvelope: {
-    type: 'object', required: ['success', 'data'],
-    properties: { success: { type: 'boolean', enum: [true] }, data: { $ref: '#/components/schemas/PermissionMatrix' } },
-  },
-  PermissionMatrixSummary: {
-    type: 'object',
-    required: ['totalPermissions', 'totalPlans', 'totalRoles', 'totalScopes', 'permissionsByGroup', 'plans', 'roles', 'mostCommonPermissions', 'leastCommonPermissions', 'generatedAt'],
-    properties: {
-      totalPermissions: { type: 'integer', minimum: 0 }, totalPlans: { type: 'integer', minimum: 0 },
-      totalRoles: { type: 'integer', minimum: 0 }, totalScopes: { type: 'integer', minimum: 0 },
-      permissionsByGroup: { type: 'object', additionalProperties: { type: 'integer', minimum: 0 } },
-      plans: { type: 'array', items: { type: 'object', required: ['slug', 'name', 'permissionCount'], properties: { slug: { type: 'string' }, name: { type: 'string' }, permissionCount: { type: 'integer', minimum: 0 } } } },
-      roles: { type: 'array', items: { type: 'object', required: ['role', 'permissionCount'], properties: { role: { type: 'string' }, permissionCount: { type: 'integer', minimum: 0 } } } },
-      mostCommonPermissions: { type: 'array', items: { type: 'object', required: ['permission', 'planCount'], properties: { permission: { type: 'string' }, planCount: { type: 'integer', minimum: 0 } } } },
-      leastCommonPermissions: { type: 'array', items: { type: 'object', required: ['permission', 'planCount'], properties: { permission: { type: 'string' }, planCount: { type: 'integer', minimum: 0 } } } },
-      generatedAt: { type: 'string', format: 'date-time' },
-    },
-  },
-  PermissionSummaryEnvelope: {
-    type: 'object', required: ['success', 'data'],
-    properties: { success: { type: 'boolean', enum: [true] }, data: { $ref: '#/components/schemas/PermissionMatrixSummary' } },
-  },
-  PermissionVisualization: {
-    type: 'object', required: ['permissionsByGroup', 'permissionsByPlan', 'permissionsByRole', 'coverageMatrix', 'metadata'],
-    properties: {
-      permissionsByGroup: { type: 'object', additionalProperties: { type: 'integer', minimum: 0 } },
-      permissionsByPlan: { type: 'array', items: { type: 'object', required: ['plan', 'count', 'permissions'], properties: { plan: { type: 'string' }, count: { type: 'integer', minimum: 0 }, permissions: { type: 'array', items: { type: 'string' } } } } },
-      permissionsByRole: { type: 'array', items: { type: 'object', required: ['role', 'count', 'permissions'], properties: { role: { type: 'string' }, count: { type: 'integer', minimum: 0 }, permissions: { type: 'array', items: { type: 'string' } } } } },
-      coverageMatrix: { type: 'array', items: { type: 'object', required: ['plan', 'coverage'], properties: { plan: { type: 'string' }, coverage: { type: 'object', additionalProperties: { type: 'number', minimum: 0, maximum: 100 } } } } },
-      metadata: { $ref: '#/components/schemas/PermissionMatrixMetadata' },
-    },
-  },
-  PermissionVisualizationEnvelope: {
-    type: 'object', required: ['success', 'data'],
-    properties: { success: { type: 'boolean', enum: [true] }, data: { $ref: '#/components/schemas/PermissionVisualization' } },
-  },
-  PermissionComparison: {
-    type: 'object', required: ['entity1', 'entity2', 'type', 'permissions1', 'permissions2', 'common', 'onlyIn1', 'onlyIn2', 'similarity'],
-    properties: {
-      entity1: { type: 'string' }, entity2: { type: 'string' }, type: { type: 'string', enum: ['plan', 'role'] },
-      permissions1: { type: 'array', items: { type: 'string' } }, permissions2: { type: 'array', items: { type: 'string' } },
-      common: { type: 'array', items: { type: 'string' } }, onlyIn1: { type: 'array', items: { type: 'string' } },
-      onlyIn2: { type: 'array', items: { type: 'string' } }, similarity: { type: 'number', minimum: 0, maximum: 100 },
-    },
-  },
-  PermissionComparisonEnvelope: {
-    type: 'object', required: ['success', 'data'],
-    properties: { success: { type: 'boolean', enum: [true] }, data: { $ref: '#/components/schemas/PermissionComparison' } },
-  },
-  PlanPermissionDetailsEnvelope: {
-    type: 'object', required: ['success', 'data'],
-    properties: { success: { type: 'boolean', enum: [true] }, data: { type: 'object', required: ['plan', 'permissions', 'count'], properties: { plan: { type: 'object', required: ['slug', 'name'], properties: { slug: { type: 'string' }, name: { type: 'string' } } }, permissions: { type: 'array', items: { $ref: '#/components/schemas/PermissionMatrixEntry' } }, count: { type: 'integer', minimum: 0 } } } },
-  },
-  RolePermissionDetailsEnvelope: {
-    type: 'object', required: ['success', 'data'],
-    properties: { success: { type: 'boolean', enum: [true] }, data: { type: 'object', required: ['role', 'permissions', 'count'], properties: { role: { type: 'string' }, permissions: { type: 'array', items: { $ref: '#/components/schemas/PermissionMatrixEntry' } }, count: { type: 'integer', minimum: 0 } } } },
-  },
-  PermissionMatrixMessageError: {
-    type: 'object', required: ['success', 'message'],
-    properties: { success: { type: 'boolean', enum: [false] }, message: { type: 'string' } },
-  },
-  PermissionMatrixErrorEnvelope: {
-    type: 'object', required: ['success', 'message', 'error'],
-    properties: { success: { type: 'boolean', enum: [false] }, message: { type: 'string' }, error: { type: 'string' } },
   },
 };
 

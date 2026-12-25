@@ -213,7 +213,7 @@ for (const folderName of new Set([...Object.keys(extrasByFolder), ...Object.keys
 for (const items of folders.values()) for (const item of items) item.request.url = withUrlParts(item.request.url);
 
 const toFolderItem = (x) => ({ name: x.name, request: { ...x.request, url: withUrlParts(x.request.url) }, event: [...(x.pre ? [{ listen: 'prerequest', script: { type: 'text/javascript', exec: x.pre } }] : []), { listen: 'test', script: { type: 'text/javascript', exec: x.test } }] });
-const staffOrder = ['Staff setup', 'Admin', 'Analytics', 'Admin app settings', 'Audit logs', 'Cache', 'Scopes', 'Rate limits', 'Temporary permissions', 'Permission matrix', 'Roles', 'Staff RBAC'];
+const staffOrder = ['Staff setup', 'Admin', 'Analytics', 'Admin app settings', 'Audit logs', 'Scopes', 'Roles', 'Staff RBAC'];
 // Consumer folders first (Authentication revokes other sessions), then staff setup + staff folders.
 const allFolders = new Map([...folders, ['Staff setup', extraFolders['Staff setup'].map(toFolderItem)], ['Staff RBAC', extraFolders['Staff RBAC'].map(toFolderItem)]]);
 const orderedFolders = new Map([...[...allFolders].filter(([name]) => !staffOrder.includes(name)), ...staffOrder.filter((name) => allFolders.has(name)).map((name) => [name, allFolders.get(name)])]);

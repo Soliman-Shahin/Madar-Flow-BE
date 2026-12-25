@@ -29,7 +29,7 @@ Madar Flow API serves the consumer app and administration dashboard through a ve
 | Identity and sessions | Password and Google authentication, session-bound JWT access, rotating refresh sessions, and account recovery. |
 | Financial records | Income/expense records, categories, ownership checks, and validation. |
 | Synchronization | Offline reconciliation, receipts, idempotency, conflicts, and failure tracking. |
-| Access and plans | Roles, permissions, scopes, temporary grants, and subscription entitlements. |
+| Access and plans | Roles, permissions, scopes, and subscription entitlements. |
 | Notifications | Canonical notifications, per-user inbox state, preferences, broadcasts, Socket.IO, and Firebase delivery. |
 | Administration | User management, analytics, audit logs, health, and scheduled reports. |
 | App content | Public app settings and guarded administration of support, legal, and version content. |
@@ -109,8 +109,7 @@ The mounted REST prefix is **`/v1`**. Authentication routes are under **`/v1/use
 | `/v1/user` | Authentication, sessions, profile, and account workflows. |
 | `/v1/expenses`, `/v1/categories` | Financial records and categories. |
 | `/v1/sync` | Synchronization and reconciliation. |
-| `/v1/plans`, `/v1/scopes`, `/v1/permissions`, `/v1/roles` | Plans and access control. |
-| `/v1/temporary-permissions` | Time-limited permission grants. |
+| `/v1/plans`, `/v1/scopes`, `/v1/roles` | Plans and access control. |
 | `/v1/notifications`, `/v1/push` | Inbox, preferences, broadcasts, and push-device registration. |
 | `/v1/admin`, `/v1/audit-logs` | Administrative operations, analytics, and audit access. |
 | `/v1/app-settings`, `/v1/telemetry` | Public app content and opt-in usage events. |

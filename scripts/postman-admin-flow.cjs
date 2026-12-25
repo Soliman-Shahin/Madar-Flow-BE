@@ -1,6 +1,6 @@
 /**
- * Flows for the staff-only folders: Admin, Analytics (reports), Audit logs, Cache,
- * Scopes, Rate limits, Temporary permissions, Permission matrix, Roles, Admin app settings.
+ * Flows for the staff-only folders: Admin, Analytics (reports), Audit logs,
+ * Scopes, Roles, Admin app settings.
  * Seeded accounts are logged in per role (qa-moderator / qa-admin / qa-superadmin,
  * same QA password) and tokens are kept in accessToken / adminToken / superToken / modToken.
  */
@@ -91,15 +91,6 @@ module.exports = function build(h) {
     'GET /audit-logs/stats': { pre: ["pm.environment.set('startDate', '2026-01-01'); pm.environment.set('endDate', '2026-12-31');"], test: [body, ok(), success] },
     'DELETE /audit-logs/cleanup': { pre: ["if (pm.environment.get('allowDestructive') !== 'true') { pm.execution.skipRequest(); }", "pm.environment.set('olderThanDays', '365');"], test: [body, ok(), success] },
 
-    // ---- Cache ----
-    'GET /cache/stats': { test: [body, ok(), success] },
-    'GET /cache/user/{userId}/status': { urlVars: { '{{userId}}': '{{userId}}' }, test: [body, ok(), success] },
-    'DELETE /cache/user/{userId}': { test: [body, ok(), success, "pm.test('invalidated', () => pm.expect(body.data.invalidated).to.eql(true));"] },
-    'POST /cache/invalidate-users': { test: [body, ok(), success, "pm.test('count returned', () => pm.expect(body.data.count).to.be.a('number'));"] },
-    'DELETE /cache/plan/{planSlug}': { pre: ["pm.environment.set('planSlug', 'free');"], test: [body, ok(), success] },
-    'DELETE /cache/flush': { pre: ["if (pm.environment.get('allowDestructive') !== 'true') { pm.execution.skipRequest(); }"], test: [body, ok(), success] },
-    'POST /cache/warmup': { test: [body, ok(), success, "pm.test('warmed up', () => pm.expect(body.data.warmedUp).to.eql(true));"] },
-
     // ---- Scopes / rate limits (authenticated users) ----
     'GET /scopes/me': { test: [body, ok(), success] },
     'GET /scopes/check/{scope}': { pre: ["pm.environment.set('scope', 'expenses:read');"], test: [body, ok(), success] },
@@ -108,28 +99,6 @@ module.exports = function build(h) {
     'GET /scopes/category/{category}': { pre: ["pm.environment.set('category', 'resource');"], test: [body, ok(), success] },
     'GET /scopes/{scope}': { pre: ["pm.environment.set('scope', 'expenses:read');"], test: [body, ok(), success] },
     'GET /scopes/{scope}/expand': { pre: ["pm.environment.set('scope', 'expenses:*');"], test: [body, ok(), success] },
-    'GET /rate-limits/me': { test: [body, ok(), success] },
-    'GET /rate-limits/status': { test: [body, ok(), success] },
-
-    // ---- Temporary permissions ----
-    'GET /temporary-permissions/me': { test: [body, ok(), success] },
-    'POST /temporary-permissions': { pre: ["pm.environment.set('tpStart', new Date().toISOString()); pm.environment.set('tpEnd', new Date(Date.now() + 86400000).toISOString());"], body: '{ "userId": "{{userId}}", "permission": "expense:export", "startDate": "{{tpStart}}", "endDate": "{{tpEnd}}", "reason": "QA flow" }', test: [body, "pm.test('created (201)', () => pm.response.to.have.status(201));", success, "pm.environment.set('tempPermId', body.data._id);"] },
-    'GET /temporary-permissions/user/{userId}': { test: [body, ok(), success, "pm.test('lists the granted permission', () => pm.expect(JSON.stringify(body.data)).to.include(pm.environment.get('tempPermId')));"] },
-    'GET /temporary-permissions/expiring-soon': { test: [body, ok(), success] },
-    'GET /temporary-permissions/stats': { test: [body, ok(), success] },
-    'PATCH /temporary-permissions/{id}/extend': { urlVars: { '{{id}}': '{{tempPermId}}' }, pre: ["pm.environment.set('tpNewEnd', new Date(Date.now() + 2 * 86400000).toISOString());"], body: '{ "newEndDate": "{{tpNewEnd}}", "reason": "QA extend" }', test: [body, ok(), success] },
-    'DELETE /temporary-permissions/{id}': { urlVars: { '{{id}}': '{{tempPermId}}' }, body: '{ "reason": "QA cleanup" }', test: [body, ok(), success] },
-    'POST /temporary-permissions/process-expired': { test: [body, ok(), success, "pm.test('processedCount numeric', () => pm.expect(body.data.processedCount).to.be.a('number'));"] },
-
-    // ---- Permission matrix (read-only, Admin+) ----
-    'GET /permissions/matrix': { test: [body, ok(), success] },
-    'GET /permissions/summary': { test: [body, ok(), success] },
-    'GET /permissions/visualization': { test: [body, ok(), success] },
-    'GET /permissions/export': { test: [ok()] },
-    'GET /permissions/compare/plans': { test: [body, ok(), success] },
-    'GET /permissions/compare/roles': { pre: ["pm.environment.set('role1', 'user'); pm.environment.set('role2', 'admin');"], test: [body, ok(), success] },
-    'GET /permissions/plan/{slug}': { pre: ["pm.environment.set('slug', 'free');"], test: [body, ok(), success] },
-    'GET /permissions/role/{role}': { pre: ["pm.environment.set('role', 'moderator');"], test: [body, ok(), success] },
 
     // ---- Roles ----
     'GET /roles': { test: [body, ok(), success, "pm.test('roles list', () => pm.expect(JSON.stringify(body.data)).to.include('slug'));"] },
@@ -146,10 +115,9 @@ module.exports = function build(h) {
   // Which token each folder runs with (default adminToken). Superadmin-only calls are overridden per request.
   const tokenFor = {
     'POST /admin/plans': 'superToken', 'PUT /admin/plans/{id}': 'superToken', 'DELETE /admin/plans/{id}': 'superToken',
-    'DELETE /audit-logs/cleanup': 'superToken', 'DELETE /cache/flush': 'superToken', 'POST /cache/warmup': 'superToken',
-    'POST /temporary-permissions/process-expired': 'superToken', 'PUT /admin/app-settings': 'superToken',
+    'DELETE /audit-logs/cleanup': 'superToken',
+    'PUT /admin/app-settings': 'superToken',
     'GET /scopes/me': 'userToken', 'GET /scopes/check/{scope}': 'userToken', 'POST /scopes/missing': 'userToken',
-    'GET /rate-limits/me': 'userToken', 'GET /rate-limits/status': 'userToken', 'GET /temporary-permissions/me': 'userToken',
   };
   for (const [k, v] of Object.entries(flow)) v.token = tokenFor[k] || 'adminToken';
 
@@ -163,8 +131,6 @@ module.exports = function build(h) {
     NEG('modToken', 'Moderator cannot create users', 'POST', '/admin/users', '{"email":"x@madarflow.test","password":"x"}'),
     NEG('modToken', 'Moderator cannot assign plans', 'PUT', '/admin/users/{{userId}}/plan', '{"planSlug":"pro"}'),
     NEG('modToken', 'Moderator cannot read audit logs', 'GET', '/audit-logs'),
-    NEG('modToken', 'Moderator cannot read cache stats', 'GET', '/cache/stats'),
-    NEG('modToken', 'Moderator cannot read the permission matrix', 'GET', '/permissions/matrix'),
     NEG('modToken', 'Moderator cannot read admin app settings', 'GET', '/admin/app-settings'),
     NEG('modToken', 'Moderator cannot create roles (D-014)', 'POST', '/roles', '{"name":"QA role","slug":"qa-mod-role","permissions":[]}'),
     NEG('modToken', 'Moderator cannot update roles (D-014)', 'PUT', '/roles/507f1f77bcf86cd799439011', '{"name":"QA edit"}'),
@@ -172,7 +138,6 @@ module.exports = function build(h) {
     NEG('adminToken', 'Admin cannot flag a role as system (D-021)', 'POST', '/roles', '{"name":"QA sys","slug":"qa-sys-role","permissions":[],"isSystem":true}'),
     NEG('adminToken', 'Admin cannot create plans (superadmin only)', 'POST', '/admin/plans', '{}'),
     NEG('adminToken', 'Admin cannot clean audit logs (superadmin only)', 'DELETE', '/audit-logs/cleanup?olderThanDays=365'),
-    NEG('adminToken', 'Admin cannot flush the cache (superadmin only)', 'DELETE', '/cache/flush'),
     NEG('adminToken', 'Admin cannot update app settings (superadmin only)', 'PUT', '/admin/app-settings', '{"revision":1}'),
     NEG('userToken', 'Consumer cannot broadcast notifications', 'POST', '/notifications/broadcast', '{"title":"t","message":"m","type":"info","audience":"admins"}'),
   ];

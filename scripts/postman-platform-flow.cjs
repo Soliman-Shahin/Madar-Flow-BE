@@ -11,7 +11,6 @@ module.exports = function build(h) {
 
   const flow = {
     // ---- Sync ----
-    'GET /sync/metadata': { test: [body, ok(), success, "pm.test('metadata counters are numeric', () => { ['pendingCount', 'conflictCount', 'errorCount', 'totalEntities'].forEach((k) => pm.expect(body.data[k]).to.be.a('number')); });"] },
     'POST /sync/push': {
       pre: ["pm.environment.set('syncOpId', 'pm-op-' + Date.now());"],
       body: '{ "entities": [ { "_operationId": "{{syncOpId}}", "_operationType": "CREATE", "_entityType": "category", "_id": "offline-{{syncOpId}}", "title": "PM sync {{syncOpId}}", "icon": "folder", "color": "#123456", "type": "outcome", "order": 0 } ] }',
@@ -20,11 +19,7 @@ module.exports = function build(h) {
     'GET /sync/pull': { test: [body, ok(), success, "pm.test('pull returns entities with paging fields', () => { pm.expect(body.data.entities).to.be.an('array'); pm.expect(body.data.hasMore).to.be.a('boolean'); pm.expect(body.data.totalCount).to.be.a('number'); });", "pm.test('the pushed category is visible to the same user', () => pm.expect(body.data.entities.some((e) => e._entityType === 'category' && String(e.title).includes(pm.environment.get('syncOpId')))).to.eql(true));"] },
     'GET /sync/conflicts': { test: [body, ok(), success, "pm.test('conflicts is an array', () => pm.expect(body.data).to.be.an('array'));"] },
     'GET /sync/status': { test: [body, ok(), success, "pm.test('status exposes counters', () => { pm.expect(body.data).to.include.keys('isOnline', 'pendingCount', 'conflictCount', 'errorCount'); });"] },
-    'POST /sync/bulk': { test: [body, ok(), success, "pm.test('empty bulk returns an empty result list', () => pm.expect(body.data.results).to.be.an('array'));"] },
-    'POST /sync/force-sync': { test: [body, ok(), success, "pm.test('reports entity counts', () => { pm.expect(body.data.entities).to.be.a('number'); pm.expect(body.data.totalCount).to.be.a('number'); });"] },
     'POST /sync/conflicts/resolve': { test: ["pm.test('resolving an unknown conflict is a client error, never 5xx', () => pm.expect(pm.response.code).to.be.within(400, 499));"] },
-    'PUT /sync/metadata': { test: [body, ok(), success] },
-    'DELETE /sync/cleanup': { pre: ["if (pm.environment.get('allowDestructive') !== 'true') { pm.execution.skipRequest(); }"], test: [body, ok(), success] },
 
     // ---- Notifications ----
     'GET /notifications/list': { test: [body, ok(), success, "pm.test('inbox envelope', () => { pm.expect(body.data.data).to.be.an('array'); pm.expect(body.data.total).to.be.a('number'); pm.expect(body.data.unreadCount).to.be.a('number'); pm.expect(body.data.hasMore).to.be.a('boolean'); });", "if (body.data.data.length) pm.environment.set('notificationId', body.data.data[0].id); else pm.environment.unset('notificationId');"] },
@@ -59,7 +54,6 @@ module.exports = function build(h) {
       last: [
         post('NEGATIVE Push with malformed entities -> 400', '/sync/push', '{"entities":"nope"}', ["pm.test('rejected with 400', () => pm.response.to.have.status(400));"]),
         post('NEGATIVE Replaying a push is idempotent (no duplicate)', '/sync/push', '{ "entities": [ { "_operationId": "{{syncOpId}}", "_operationType": "CREATE", "_entityType": "category", "_id": "offline-{{syncOpId}}", "title": "PM sync {{syncOpId}}", "icon": "folder", "color": "#123456", "type": "outcome", "order": 0 } ] }', [body, "pm.test('replay creates nothing new', () => pm.expect(body.data.processed).to.eql(0));", "pm.test('replay is not reported as a conflict or an error', () => { pm.expect(body.data.conflicts).to.eql([]); pm.expect(body.data.errors).to.eql([]); pm.expect(Object.keys(body.data.idMap)).to.have.lengthOf(1); });"]),
-        del('NEGATIVE Cleanup with invalid days -> 400', '/sync/cleanup?olderThanDays=0', ["pm.test('validation rejects 0 days', () => pm.response.to.have.status(400));"]),
         get('NEGATIVE Sync requires auth -> 401', '/sync/status', ["pm.test('401 without a token', () => pm.response.to.have.status(401));"], noauth),
       ],
     }),
@@ -78,7 +72,7 @@ module.exports = function build(h) {
   };
 
   const orderByFolder = {
-    Sync: ['GET /sync/metadata', 'PUT /sync/metadata', 'POST /sync/push', 'GET /sync/pull', 'GET /sync/conflicts', 'POST /sync/conflicts/resolve', 'GET /sync/status', 'POST /sync/bulk', 'POST /sync/force-sync', 'DELETE /sync/cleanup'],
+    Sync: ['POST /sync/push', 'GET /sync/pull', 'GET /sync/conflicts', 'POST /sync/conflicts/resolve', 'GET /sync/status'],
     Notifications: ['GET /notifications/list', 'GET /notifications/preferences', 'PATCH /notifications/preferences', 'GET /notifications/{notificationId}', 'PATCH /notifications/{notificationId}/read', 'PATCH /notifications/all/read', 'POST /notifications/broadcast'],
     Plans: ['GET /plans', 'GET /plans/me', 'POST /plans/upgrade'],
     'Push devices': ['POST /push/devices', 'DELETE /push/devices/{deviceId}'],

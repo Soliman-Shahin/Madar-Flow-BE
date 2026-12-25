@@ -14,12 +14,10 @@ import {
   StoredReceipt,
   SyncConflict,
   SyncMetadata,
-  TemporaryPermission,
   Transfer,
   User,
   UserNotification,
 } from '../models';
-import { Permission } from '../types/permissions.types';
 import { planService } from '../services/plan.service';
 
 /**
@@ -156,14 +154,6 @@ async function victim() {
   await UserNotification.create({
     userId: id,
     notificationId: notification._id,
-  });
-  await TemporaryPermission.create({
-    userId: user._id,
-    permission: Permission.EXPENSE_READ,
-    grantedBy: user._id,
-    reason: SECRET,
-    startDate: new Date(),
-    endDate: new Date(Date.now() + 3_600_000),
   });
   return {
     id,
@@ -405,18 +395,4 @@ it('shows the owner the same rows, so the check above can see a leak', async () 
       blind.push(`${route} -> ${res.status}`);
   }
   expect(blind).toEqual([]);
-});
-
-it('sync metadata cannot be moved to another person, or written with unknown fields', async () => {
-  const a = await person('a@example.test');
-  const b = await person('b@example.test');
-  const call = (token: string) => ({ Authorization: `Bearer ${token}` });
-  await request(app).get('/v1/sync/metadata').set(call(b.token)).expect(200);
-  await request(app)
-    .put('/v1/sync/metadata')
-    .set(call(b.token))
-    .send({ totalEntities: 666, user: a.id })
-    .expect(200);
-  expect(await SyncMetadata.countDocuments({ user: a.id })).toBe(0);
-  expect((await SyncMetadata.findOne({ user: b.id }))?.totalEntities).toBe(666);
 });

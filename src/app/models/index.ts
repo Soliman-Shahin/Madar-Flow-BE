@@ -5,7 +5,6 @@ export * from './category.model';
 export * from './expense.model';
 export * from './plan.model';
 export * from './subscription.model';
-export * from './temporary-permission.model';
 export * from './role.model';
 export * from './device-push-token.model';
 export * from './notification.model';

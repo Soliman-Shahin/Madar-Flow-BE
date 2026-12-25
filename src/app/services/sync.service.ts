@@ -7,12 +7,7 @@ import { Expense } from '../models/expense.model';
 import { removeReceiptsOfExpense } from './stored-receipt.service';
 import { Category } from '../models/category.model';
 import { User } from '../models/user.model';
-import {
-  SyncOperation,
-  ConflictResolution,
-  SyncConflict,
-  SyncMetadata,
-} from '../models/sync.model';
+import { SyncConflict, SyncMetadata } from '../models/sync.model';
 import mongoose from 'mongoose';
 import { planService } from './plan.service';
 import { permissionCacheService } from './permission-cache.service';
@@ -871,72 +866,6 @@ export class SyncService {
     } catch (error: unknown) {
       logger.error('❌ [SYNC] Update metadata error:', asError(error));
       throw new Error(`Failed to update sync metadata: ${errorMessage(error)}`);
-    }
-  }
-
-  // ==================== BULK OPERATIONS ====================
-
-  async bulkSync(
-    userId: string,
-    entities: any[]
-  ): Promise<{ success: boolean; results: any[] }> {
-    logger.info(`📦 [SYNC] Bulk sync: ${entities.length} entities`);
-
-    const results: any[] = [];
-
-    try {
-      const idMap = new Map<string, string>();
-      for (const entity of entities) {
-        try {
-          const result = await this.processEntity(userId, entity, idMap);
-          results.push({
-            success: true,
-            entity: result.entity,
-            conflict: result.conflict,
-          });
-        } catch (error: unknown) {
-          results.push({
-            success: false,
-            entity,
-            error: errorMessage(error),
-          });
-        }
-      }
-
-      return { success: true, results };
-    } catch (error: unknown) {
-      logger.error('❌ [SYNC] Bulk sync error:', asError(error));
-      throw new Error(`Failed to perform bulk sync: ${errorMessage(error)}`);
-    }
-  }
-
-  // ==================== CLEANUP ====================
-
-  async cleanupOldSyncData(
-    userId: string,
-    olderThanDays: number = 30
-  ): Promise<void> {
-    try {
-      const cutoffDate = new Date();
-      cutoffDate.setDate(cutoffDate.getDate() - olderThanDays);
-
-      // Clean up old sync operations
-      await SyncOperation.deleteMany({
-        user: userId,
-        timestamp: { $lt: cutoffDate },
-        status: 'synced',
-      });
-
-      // Clean up old conflict resolutions
-      await ConflictResolution.deleteMany({
-        user: userId,
-        timestamp: { $lt: cutoffDate },
-      });
-
-      logger.info(`🧹 [SYNC] Cleaned up data older than ${olderThanDays} days`);
-    } catch (error: unknown) {
-      logger.error('❌ [SYNC] Cleanup error:', asError(error));
-      throw new Error(`Failed to cleanup sync data: ${errorMessage(error)}`);
     }
   }
 }

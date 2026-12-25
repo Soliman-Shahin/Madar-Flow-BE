@@ -7,10 +7,9 @@ import {
 } from '../models/audit-log.model';
 import { User, UserRole } from '../models/user.model';
 import { cacheService } from '../services/cache.service';
-import { permissionCacheService } from '../services/permission-cache.service';
 import { planService } from '../services/plan.service';
 
-/** Staff screens that only read or clean up: audit log, permissions, scopes and caches. */
+/** Staff screens that only read or clean up: audit log, scopes and caches. */
 const app = configureExpressApp();
 let token: string;
 let me: string;
@@ -131,61 +130,6 @@ describe('audit log', () => {
   });
 });
 
-describe('permission matrix', () => {
-  it('shows, exports and compares plans and roles', async () => {
-    const matrix = (await get('/permissions/matrix')).body.data;
-    const summary = (await get('/permissions/summary')).body.data;
-    expect(summary.totalPermissions).toBe(matrix.permissions.length);
-    const { data: free } = (await get('/permissions/plan/free')).body;
-    expect(free.permissions).toHaveLength(free.count);
-    expect(
-      (await get('/permissions/role/admin')).body.data.count
-    ).toBeGreaterThan(0);
-
-    const csv = await get('/permissions/export?format=csv');
-    expect(csv.text.split('\n')).toHaveLength(matrix.permissions.length + 1);
-    expect(csv.headers['content-disposition']).toContain(
-      'permission-matrix.csv'
-    );
-    expect((await get('/permissions/export?format=md')).text).toContain(
-      '# Permission Matrix'
-    );
-    expect((await get('/permissions/export')).body.permissions).toHaveLength(
-      matrix.permissions.length
-    );
-
-    const plans = (await get('/permissions/compare/plans?plan1=free&plan2=pro'))
-      .body.data;
-    expect(plans.common.length + plans.onlyIn1.length).toBe(free.count);
-    const roles = (
-      await get('/permissions/compare/roles?role1=admin&role2=admin')
-    ).body.data;
-    expect(roles).toMatchObject({ similarity: 100, onlyIn1: [], onlyIn2: [] });
-    expect((await get('/permissions/visualization')).status).toBe(200);
-  });
-
-  it('answers a wrong name as the caller’s mistake', async () => {
-    const answers: Record<string, number> = {};
-    for (const path of [
-      'compare/plans',
-      'compare/roles?role1=admin',
-      'plan/x',
-      'role/x',
-      'compare/plans?plan1=free&plan2=x',
-      'compare/roles?role1=admin&role2=x',
-    ])
-      answers[path] = (await get(`/permissions/${path}`)).status;
-    expect(answers).toEqual({
-      'compare/plans': 400,
-      'compare/roles?role1=admin': 400,
-      'plan/x': 404,
-      'role/x': 404,
-      'compare/plans?plan1=free&plan2=x': 404,
-      'compare/roles?role1=admin&role2=x': 404,
-    });
-  });
-});
-
 describe('scopes', () => {
   it('describes each scope and what this person has', async () => {
     const all = (await get('/scopes')).body.data;
@@ -227,25 +171,7 @@ describe('scopes', () => {
   });
 });
 
-it('empties the caches it is asked to, and no others', async () => {
-  const cached = async () =>
-    (await get(`/cache/user/${me}/status`)).body.data.isCached;
-  await call('post', '/cache/warmup', { userIds: [me] });
-  expect(await cached()).toBe(true);
-  await call('delete', '/cache/plan/enterprise');
-  expect(await cached()).toBe(true);
-  await call('delete', '/cache/plan/free');
-  expect(await cached()).toBe(false);
-  for (const clear of [
-    () => call('delete', `/cache/user/${me}`),
-    () => call('post', '/cache/invalidate-users', { userIds: [me] }),
-    () => call('delete', '/cache/flush'),
-  ]) {
-    await call('post', '/cache/warmup', { userIds: [me] });
-    expect((await clear()).status).toBe(200);
-    expect(permissionCacheService.isCached(me)).toBe(false);
-  }
-  expect((await get('/cache/stats')).status).toBe(200);
+it('clears only the cache entries it is asked to', () => {
   cacheService.set('a:1', 1, 60);
   cacheService.set('b:1', 2, 60);
   expect([
