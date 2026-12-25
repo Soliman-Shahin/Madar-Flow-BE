@@ -209,10 +209,14 @@ describe('two-factor sign-in', () => {
     );
     const stale = await post('/v1/user/2fa/setup', {}, token);
     expect(stale.body.error.code).toBe('REAUTH_REQUIRED');
-    await User.updateOne(
-      { email: 'google-only@example.test' },
-      { $set: { 'sessions.$[].createdAt': new Date() } }
-    );
+    const sessions = (set: object) =>
+      User.updateOne({ email: 'google-only@example.test' }, { $set: set });
+    await sessions({
+      'sessions.$[].createdAt': new Date(),
+      'sessions.$[].method': 'biometric',
+    });
+    expect((await post('/v1/user/2fa/setup', {}, token)).status).toBe(403);
+    await sessions({ 'sessions.$[].method': 'google_native' });
     expect((await post('/v1/user/2fa/setup', {}, token)).status).toBe(200);
   });
 });

@@ -107,6 +107,8 @@ interface IUserSession {
   expiresAt: number;
   createdAt?: Date;
   lastAuthenticatedAt?: Date;
+  /** How this session was first signed in. */
+  method?: string;
   platform?: 'web' | 'android' | 'ios';
   /** Hash of the credential just replaced, accepted for a short grace window. */
   prevToken?: string;
@@ -235,6 +237,7 @@ const UserSchema = new Schema<UserDocument>(
         expiresAt: { type: Number, required: true },
         createdAt: { type: Date, default: Date.now },
         lastAuthenticatedAt: { type: Date, default: Date.now },
+        method: { type: String },
         platform: {
           type: String,
           enum: ['web', 'android', 'ios'],

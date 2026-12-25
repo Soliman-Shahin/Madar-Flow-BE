@@ -36,7 +36,9 @@ const REAUTH_WINDOW_MS = 10 * 60 * 1000;
 const signedInRecently = (user: any, req: Request) => {
   const { sessionId } = req as AuthenticatedRequest;
   const session = user.sessions.find((s: any) => s.sessionId === sessionId);
-  const signedInAt = session?.createdAt?.getTime() ?? 0;
+  // Google itself, not a fingerprint: an access token can enrol one of those.
+  if (!String(session?.method).startsWith('google_')) return false;
+  const signedInAt = session.createdAt?.getTime() ?? 0;
   return Date.now() - signedInAt < REAUTH_WINDOW_MS;
 };
 
