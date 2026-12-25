@@ -67,22 +67,6 @@ router.post(
   }
 );
 
-/**
- * @route POST /sync/bulk
- * @desc Bulk sync operation
- * @access Private
- */
-router.post(
-  '/bulk',
-  [
-    body('entities').isArray().withMessage('Entities must be an array'),
-    validateRequest,
-  ],
-  (req: any, res: any, next: any) => {
-    syncController.bulkSync(req, res, next);
-  }
-);
-
 // ==================== CONFLICT RESOLUTION ROUTES ====================
 
 /**
@@ -120,71 +104,6 @@ router.post(
   }
 );
 
-// ==================== METADATA ROUTES ====================
-
-/**
- * @route GET /sync/metadata
- * @desc Get sync metadata
- * @access Private
- */
-router.get('/metadata', (req: any, res: any, next: any) => {
-  syncController.getSyncMetadata(req, res, next);
-});
-
-/**
- * @route PUT /sync/metadata
- * @desc Update sync metadata
- * @access Private
- */
-router.put(
-  '/metadata',
-  [
-    body('lastSyncTime')
-      .optional()
-      .isISO8601()
-      .withMessage('Invalid lastSyncTime format'),
-    body('totalEntities')
-      .optional()
-      .isInt({ min: 0 })
-      .withMessage('Total entities must be non-negative'),
-    body('pendingCount')
-      .optional()
-      .isInt({ min: 0 })
-      .withMessage('Pending count must be non-negative'),
-    body('conflictCount')
-      .optional()
-      .isInt({ min: 0 })
-      .withMessage('Conflict count must be non-negative'),
-    body('errorCount')
-      .optional()
-      .isInt({ min: 0 })
-      .withMessage('Error count must be non-negative'),
-    body('isOnline')
-      .optional()
-      .isBoolean()
-      .withMessage('isOnline must be boolean'),
-    body('isSyncing')
-      .optional()
-      .isBoolean()
-      .withMessage('isSyncing must be boolean'),
-    validateRequest,
-  ],
-  (req: any, res: any, next: any) => {
-    syncController.updateSyncMetadata(req, res, next);
-  }
-);
-
-// ==================== UTILITY ROUTES ====================
-
-/**
- * @route POST /sync/force-sync
- * @desc Force sync all data
- * @access Private
- */
-router.post('/force-sync', (req: any, res: any, next: any) => {
-  syncController.forceSync(req, res, next);
-});
-
 /**
  * @route GET /sync/status
  * @desc Get sync status
@@ -193,24 +112,5 @@ router.post('/force-sync', (req: any, res: any, next: any) => {
 router.get('/status', (req: any, res: any, next: any) => {
   syncController.getSyncStatus(req, res, next);
 });
-
-/**
- * @route DELETE /sync/cleanup
- * @desc Cleanup old sync data
- * @access Private
- */
-router.delete(
-  '/cleanup',
-  [
-    query('olderThanDays')
-      .optional()
-      .isInt({ min: 1, max: 365 })
-      .withMessage('Days must be between 1 and 365'),
-    validateRequest,
-  ],
-  (req: any, res: any, next: any) => {
-    syncController.cleanupSyncData(req, res, next);
-  }
-);
 
 export default router;

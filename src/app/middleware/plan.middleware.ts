@@ -3,7 +3,6 @@ import { Request, Response, NextFunction } from 'express';
 import { sendError } from '../shared/helper';
 import { planService } from '../services/plan.service';
 import { permissionCacheService } from '../services/permission-cache.service';
-import { temporaryPermissionService } from '../services/temporary-permission.service';
 import { UserPlanContext, PlanLimits } from '../types/plan.types';
 import { AuthenticatedRequest } from './access.middleware';
 import { PlanRequest } from './permission.middleware';
@@ -43,37 +42,13 @@ export const attachPlanContext = async (
       return;
     }
 
-    // Use cache for better performance. The cache does not clone
-    // (useClones: false), so copy before adding request-scoped temporary
-    // permissions; mutating the cached object would keep them alive after
-    // they expire.
-    const cachedContext =
-      await permissionCacheService.getUserPlanContext(userId);
-    const planContext = {
-      ...cachedContext,
-      permissions: [...cachedContext.permissions],
-    };
+    const planContext = await permissionCacheService.getUserPlanContext(userId);
 
     logger.debug('[SUBSCRIPTION-BE-TRACE][PLAN-CONTEXT]', {
       plan: planContext.planSlug,
       cached: permissionCacheService.isCached(userId),
       expired: planContext.isExpired,
     });
-
-    // Add temporary permissions to the context
-    const tempPermissions =
-      await temporaryPermissionService.getActivePermissionsList(userId);
-    if (tempPermissions.length > 0) {
-      // Merge temporary permissions with plan permissions (avoid duplicates)
-      const allPermissions = [
-        ...new Set([...planContext.permissions, ...tempPermissions]),
-      ];
-      planContext.permissions = allPermissions;
-
-      logger.debug(
-        `Added ${tempPermissions.length} temporary permissions for user ${userId}`
-      );
-    }
 
     (req as PlanRequest).planContext = planContext;
 

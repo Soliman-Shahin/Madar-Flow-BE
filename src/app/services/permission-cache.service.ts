@@ -79,17 +79,6 @@ class PermissionCacheService {
   }
 
   /**
-   * Check if user has a specific permission (cached)
-   */
-  async hasPermission(
-    userId: string,
-    permission: Permission
-  ): Promise<boolean> {
-    const permissions = await this.getUserPermissions(userId);
-    return permissions.includes(permission);
-  }
-
-  /**
    * Invalidate cache for a specific user
    */
   invalidateUser(userId: string): void {
@@ -104,48 +93,6 @@ class PermissionCacheService {
         logger.debug(`Invalidated cache key: ${key}`);
       }
     });
-  }
-
-  /**
-   * Invalidate cache for multiple users
-   */
-  invalidateUsers(userIds: string[]): void {
-    userIds.forEach((userId) => this.invalidateUser(userId));
-    logger.info(`Invalidated cache for ${userIds.length} users`);
-  }
-
-  /**
-   * Invalidate all users on a specific plan
-   */
-  async invalidatePlan(planSlug: string): Promise<void> {
-    // Get all cache keys
-    const keys = this.cache.keys();
-
-    // Filter keys related to this plan (we'll need to check each cached value)
-    const keysToDelete: string[] = [];
-
-    keys.forEach((key) => {
-      if (key.startsWith('plan_context:')) {
-        const cached = this.cache.get<UserPlanContext>(key);
-        if (cached && cached.planSlug === planSlug) {
-          keysToDelete.push(key);
-        }
-      }
-    });
-
-    // Delete all matching keys
-    this.cache.del(keysToDelete);
-    logger.info(
-      `Invalidated cache for plan ${planSlug}: ${keysToDelete.length} users`
-    );
-  }
-
-  /**
-   * Clear entire cache
-   */
-  flush(): void {
-    this.cache.flushAll();
-    logger.warn('Permission cache completely flushed');
   }
 
   /**
@@ -186,24 +133,6 @@ class PermissionCacheService {
   }
 
   /**
-   * Warm up cache for multiple users
-   */
-  async warmUp(userIds: string[]): Promise<void> {
-    logger.info(`Warming up cache for ${userIds.length} users...`);
-
-    const promises = userIds.map((userId) =>
-      this.getUserPlanContext(userId).catch((err) => {
-        logger.warn(
-          `Failed to warm up cache for user ${userId}: ${err.message}`
-        );
-      })
-    );
-
-    await Promise.all(promises);
-    logger.info('Cache warm-up completed');
-  }
-
-  /**
    * Get cache key for plan context
    */
   private getPlanContextKey(userId: string): string {
@@ -215,14 +144,6 @@ class PermissionCacheService {
    */
   private getPermissionsKey(userId: string): string {
     return `permissions:${userId}`;
-  }
-
-  /**
-   * Get TTL for a specific user's cache
-   */
-  getTTL(userId: string): number | undefined {
-    const key = this.getPlanContextKey(userId);
-    return this.cache.getTtl(key);
   }
 
   /**

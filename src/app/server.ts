@@ -12,7 +12,6 @@ import { validateEncryptionKey } from './config/encryption-config';
 import { subscriptionExpiryReminderJob } from './jobs/subscription-expiry-reminder.job';
 import { notificationArchivalJob } from './jobs/notification-archival.job';
 import { sessionCleanupJob } from './jobs/session-cleanup.job';
-import { permissionExpiryJob } from './jobs/permission-expiry.job';
 import { auditLogRetentionJob } from './jobs/audit-log-retention.job';
 import { analyticsReportScheduleJob } from './jobs/analytics-report-schedule.job';
 
@@ -70,7 +69,6 @@ function registerGracefulShutdown(closeServer: () => Promise<void>): void {
       subscriptionExpiryReminderJob.stop();
       notificationArchivalJob.stop();
       sessionCleanupJob.stop();
-      permissionExpiryJob.stop();
       auditLogRetentionJob.stop();
       analyticsReportScheduleJob.stop();
       await closeServer();
@@ -110,7 +108,6 @@ async function startServer() {
       subscriptionExpiryReminderJob.start();
       notificationArchivalJob.start();
       sessionCleanupJob.start();
-      permissionExpiryJob.start();
       auditLogRetentionJob.start();
       analyticsReportScheduleJob.start();
     });

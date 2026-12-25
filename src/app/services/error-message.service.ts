@@ -65,31 +65,6 @@ class ErrorMessageService {
     };
   }
 
-  /**
-   * Generate rate limit exceeded message
-   */
-  getRateLimitMessage(params: {
-    limit: number;
-    windowMs: number;
-    retryAfter: number;
-  }): {
-    message: string;
-    suggestion: string;
-    retryAfter: number;
-    retryAt: Date;
-  } {
-    const { limit, windowMs, retryAfter } = params;
-    const windowMinutes = Math.floor(windowMs / 60000);
-    const retryAt = new Date(Date.now() + retryAfter * 1000);
-
-    return {
-      message: `Rate limit exceeded. You can make ${limit} requests per ${windowMinutes} minute${windowMinutes !== 1 ? 's' : ''}.`,
-      suggestion: `Please wait ${Math.ceil(retryAfter / 60)} minute${Math.ceil(retryAfter / 60) !== 1 ? 's' : ''} before trying again.`,
-      retryAfter,
-      retryAt,
-    };
-  }
-
   // ==================== Helper Methods ====================
 
   /**
