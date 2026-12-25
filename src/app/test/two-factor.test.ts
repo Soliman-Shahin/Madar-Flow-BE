@@ -5,6 +5,7 @@ import { User, UserRole } from '../models';
 import { UserService } from '../services/user.service';
 import { base32Encode, matchTotp, totpAt } from '../shared/totp';
 import { planService } from '../services/plan.service';
+import { encryptCryptoJS } from '../shared/encryption-cryptojs-compat';
 import { Role } from '../models/role.model';
 import { Permission } from '../types/permissions.types';
 
@@ -105,6 +106,17 @@ describe('two-factor sign-in', () => {
       .lean();
     expect(stored!.twoFactor!.secret).not.toContain(secret);
     expect(stored!.twoFactor!.recoveryHashes).not.toContain(codes[0]);
+  });
+
+  it('reads the encrypted body the mobile app sends', async () => {
+    const first = await account('phone@example.test');
+    const { codes } = await enrol(first.body.data.accessToken);
+    const second = await login('phone@example.test');
+    const data = encryptCryptoJS({
+      challengeToken: second.body.data.challengeToken,
+      otp: codes[0],
+    });
+    expect((await post('/v1/user/2fa/verify', { data })).status).toBe(200);
   });
 
   it('spends a recovery code once, and locks the account after repeated wrong codes', async () => {
