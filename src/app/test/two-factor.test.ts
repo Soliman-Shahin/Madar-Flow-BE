@@ -5,6 +5,8 @@ import { User, UserRole } from '../models';
 import { UserService } from '../services/user.service';
 import { base32Encode, matchTotp, totpAt } from '../shared/totp';
 import { planService } from '../services/plan.service';
+import { Role } from '../models/role.model';
+import { Permission } from '../types/permissions.types';
 
 const app = configureExpressApp();
 const PASSWORD = 'Str0ng!Passw0rd#24';
@@ -146,6 +148,11 @@ describe('two-factor sign-in', () => {
       role: UserRole.SuperAdmin,
     });
     const token = admin.body.data.accessToken;
+    await Role.create({
+      slug: UserRole.SuperAdmin,
+      name: 'Super admin',
+      permissions: [Permission.ADMIN_USERS],
+    });
     const stats = () =>
       request(app)
         .get('/v1/admin/stats')
@@ -155,6 +162,11 @@ describe('two-factor sign-in', () => {
     expect((await stats()).status).toBe(403);
     const { secret } = await enrol(token);
     expect((await stats()).status).toBe(200);
+    // Permissions come from a second read of the user; it must see the same.
+    const roles = await request(app)
+      .get('/v1/roles')
+      .set('Authorization', `Bearer ${token}`);
+    expect(roles.status).toBe(200);
     const off = await post(
       '/v1/user/2fa/disable',
       { otp: totpAt(secret, step()) },

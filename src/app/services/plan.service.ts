@@ -211,7 +211,7 @@ export class PlanService {
    */
   async getUserPlanContext(userId: string): Promise<UserPlanContext> {
     const user = await User.findById(userId)
-      .select('plan planExpiresAt customPermissions role')
+      .select('plan planExpiresAt customPermissions role twoFactorEnabled')
       .lean<UserDocument>();
     if (!user) throw new NotFoundError('User', userId);
 

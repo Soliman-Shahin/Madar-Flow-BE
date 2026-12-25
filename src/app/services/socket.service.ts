@@ -81,7 +81,7 @@ export class SocketService {
         throw new Error('bad payload');
       }
       const doc = await User.findById(payload._id)
-        .select('isActive _isDeleted role sessions')
+        .select('isActive _isDeleted role twoFactorEnabled sessions')
         .lean();
       const now = Math.floor(Date.now() / 1000);
       const live =
