@@ -4,6 +4,11 @@ import { AuthenticatedRequest } from '../middleware/access.middleware';
 import { User } from '../models';
 import { BiometricCredentialService } from '../services/biometric-credential.service';
 import { sendUserAndTokens } from '../shared/helper/send-user-and-token';
+import {
+  GOOGLE_METHODS,
+  passwordMatches,
+  signedInRecently,
+} from '../shared/reauth';
 import { auditLogService } from '../services/audit-log.service';
 import { AuditAction, AuditSeverity } from '../models/audit-log.model';
 const failure = 'Biometric authentication failed';
@@ -44,7 +49,17 @@ export const enrollBiometric = async (
   });
   if (!user)
     return sendError(res, 'Authentication required', 401, 'AUTH_REQUIRED');
-  const { deviceId, label, platform } = req.body;
+  const { deviceId, label, platform, password } = req.body;
+  // A fingerprint skips the password and the code later, so the person proves
+  // who they are now: a sign-in just made, or the password.
+  if (
+    !signedInRecently(user, req.sessionId, ['password', ...GOOGLE_METHODS])
+  ) {
+    if (!user.password || password === undefined)
+      return sendError(res, 'Confirm it is you', 403, 'REAUTH_REQUIRED');
+    if (!(await passwordMatches(user.password, password)))
+      return sendError(res, 'Wrong password', 422, 'INVALID_PASSWORD');
+  }
   const credential = await BiometricCredentialService.enroll(
     req.user_id,
     deviceId,

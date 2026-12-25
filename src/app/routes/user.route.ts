@@ -256,6 +256,8 @@ router.delete(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: { $ne: auth.sessionId } } } }
     );
+    // Signing a device out remotely is what a lost phone gets: no skipping the code after.
+    await TwoFactorService.forgetDevices(auth.user_id!);
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },
@@ -276,6 +278,8 @@ router.delete(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: req.params.sessionId } } }
     );
+    // A trust token is not tied to a session, so all phones are asked again.
+    await TwoFactorService.forgetDevices(auth.user_id!);
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },
@@ -368,6 +372,7 @@ router.post(
 );
 router.post(
   '/biometric/enroll',
+  loginRateLimiter,
   verifyAccessToken,
   validateRequestWithZod(biometricEnrollSchema),
   enrollBiometric as RequestHandler
@@ -516,7 +521,13 @@ router.post('/auth/google/native', loginRateLimiter, async (req: Request, res: R
 
     if (!user || user._isDeleted || user.isActive === false)
       return res.status(401).json({ message: 'Account unavailable' });
-    if (user.twoFactorEnabled)
+    if (
+      user.twoFactorEnabled &&
+      !(await TwoFactorService.isTrusted(
+        (user as any)._id,
+        req.body?.trustedDevice
+      ))
+    )
       return sendSuccess(res, {
         twoFactorRequired: true,
         challengeToken: await TwoFactorService.createChallenge(

@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import { config } from 'dotenv';
 import { NotificationService } from './notification.service';
 import { BiometricCredentialService } from './biometric-credential.service';
+import { TwoFactorService } from './two-factor.service';
 import { getSocketService } from './socket.service';
 import logger from './logger.service';
 import { QueryFilter } from 'mongoose';
@@ -475,6 +476,7 @@ export class UserService {
     const id = user._id.toString();
     user.sessions = [];
     await BiometricCredentialService.revokeAllForUser(id, reason);
+    await TwoFactorService.forgetDevices(user._id);
     await DevicePushToken.updateMany(
       { userId: user._id, active: true },
       {

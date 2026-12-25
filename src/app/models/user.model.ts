@@ -149,6 +149,13 @@ interface UserDocument extends Document {
     lastStep?: number;
     failures?: number;
     lockedUntil?: Date;
+    /** Phones that skip the code until the date; only a hash of each token is kept. */
+    trustedDevices?: {
+      hash: string;
+      label?: string;
+      createdAt: Date;
+      expiresAt: Date;
+    }[];
   };
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: Date;
@@ -261,6 +268,18 @@ const UserSchema = new Schema<UserDocument>(
         lastStep: Number,
         failures: Number,
         lockedUntil: Date,
+        trustedDevices: {
+          type: [
+            {
+              _id: false,
+              hash: String,
+              label: String,
+              createdAt: Date,
+              expiresAt: Date,
+            },
+          ],
+          default: undefined,
+        },
       },
       _id: false,
       select: false,

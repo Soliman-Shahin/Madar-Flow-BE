@@ -8,6 +8,7 @@ import { planService } from '../services/plan.service';
 import { encryptCryptoJS } from '../shared/encryption-cryptojs-compat';
 import { Role } from '../models/role.model';
 import { Permission } from '../types/permissions.types';
+import { MailService } from '../services/mail.service';
 
 const app = configureExpressApp();
 const PASSWORD = 'Str0ng!Passw0rd#24';
@@ -27,7 +28,11 @@ const step = () => Math.floor(Date.now() / 30000);
 beforeAll(() => {
   process.env.TWO_FACTOR_ENCRYPTION_KEY = KEY;
 });
+let mail: jest.SpyInstance;
+const mailed = () => mail.mock.calls.map((c) => c[1]);
 beforeEach(async () => {
+  mail = jest.spyOn(MailService, 'sendSecurityAlert').mockResolvedValue();
+  mail.mockClear();
   await planService.seedDefaultPlans();
 });
 afterEach(() => {
@@ -181,10 +186,96 @@ describe('two-factor sign-in', () => {
     expect(roles.status).toBe(200);
     const off = await post(
       '/v1/user/2fa/disable',
-      { otp: totpAt(secret, step()) },
+      { otp: totpAt(secret, step()), password: PASSWORD },
       token
     );
     expect(off.status).toBe(403);
+  });
+
+  it('asks for the password to turn it off, and e-mails the owner', async () => {
+    const first = await account('mail@example.test');
+    const token = first.body.data.accessToken;
+    const { secret, codes } = await enrol(token);
+    expect(mailed()).toEqual(['two_factor_enabled']);
+
+    const off = (body: object) => post('/v1/user/2fa/disable', body, token);
+    const otp = totpAt(secret, step());
+    expect((await off({ otp })).body.error.code).toBe('INVALID_PASSWORD');
+    const fresh = await post(
+      '/v1/user/2fa/recovery-codes',
+      { otp: codes[0], password: 'nope' },
+      token
+    );
+    expect(fresh.status).toBe(422);
+    expect((await off({ otp, password: PASSWORD })).status).toBe(200);
+    expect(mailed()).toEqual(['two_factor_enabled', 'two_factor_disabled']);
+  });
+
+  it('remembers a phone until the password is reset, never a browser or staff', async () => {
+    const first = await account('trust@example.test');
+    const { codes } = await enrol(first.body.data.accessToken);
+    const signIn = (email: string, extra: object = {}) =>
+      post('/v1/user/login', { email, password: PASSWORD, ...extra });
+    const verify = async (email: string, otp: string) =>
+      post('/v1/user/2fa/verify', {
+        challengeToken: (await signIn(email)).body.data.challengeToken,
+        otp,
+        rememberDevice: true,
+      });
+
+    const trustedDevice = (await verify('trust@example.test', codes[0])).body
+      .data.trustToken;
+    expect(trustedDevice).toMatch(/^[0-9a-f]{64}$/);
+    expect(mailed()).toContain('device_trusted');
+    const again = await signIn('trust@example.test', { trustedDevice });
+    expect(again.body.data.accessToken).toBeTruthy();
+    expect(
+      (await signIn('trust@example.test', { trustedDevice: 'a'.repeat(64) }))
+        .body.data.twoFactorRequired
+    ).toBe(true);
+
+    const signedOut = await request(app)
+      .delete('/v1/user/sessions/others')
+      .set('Authorization', `Bearer ${again.body.data.accessToken}`);
+    expect(signedOut.status).toBe(200);
+    expect(
+      (await signIn('trust@example.test', { trustedDevice })).body.data
+        .twoFactorRequired
+    ).toBe(true);
+
+    const renewed = (await verify('trust@example.test', codes[1])).body.data
+      .trustToken;
+    const user = await User.findOne({ email: 'trust@example.test' });
+    await UserService.endAllAccess(user!, 'password_reset');
+    expect(
+      (await signIn('trust@example.test', { trustedDevice: renewed })).body.data
+        .twoFactorRequired
+    ).toBe(true);
+
+    const boss = await account('staff@example.test', { role: UserRole.Admin });
+    const staff = await enrol(boss.body.data.accessToken);
+    expect(
+      (await verify('staff@example.test', staff.codes[0])).body.data.trustToken
+    ).toBeUndefined();
+  });
+
+  it('wants proof of identity before a fingerprint on an older sign-in', async () => {
+    const first = await account('finger@example.test');
+    const token = first.body.data.accessToken;
+    const enroll = (body: object = {}) =>
+      post(
+        '/v1/user/biometric/enroll',
+        { deviceId: 'd1', label: 'Phone', platform: 'android', ...body },
+        token
+      );
+    expect((await enroll()).status).toBe(201);
+    await User.updateOne(
+      { email: 'finger@example.test' },
+      { $set: { 'sessions.$[].createdAt': new Date(Date.now() - 11 * 60000) } }
+    );
+    expect((await enroll()).body.error.code).toBe('REAUTH_REQUIRED');
+    expect((await enroll({ password: 'nope' })).status).toBe(422);
+    expect((await enroll({ password: PASSWORD })).status).toBe(201);
   });
 
   it('lets a super admin reset someone else; proving the e-mail keeps it', async () => {

@@ -19,4 +19,5 @@ export const adminCreateUserSchema = signUpSchema.pick({
 export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string(),
+  trustedDevice: z.string().max(64).optional(),
 });

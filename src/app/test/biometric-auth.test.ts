@@ -19,6 +19,11 @@ async function account(email = `bio-${Date.now()}@example.test`) {
 async function access(user: any) {
   const refreshToken = await UserService.generateRefreshToken();
   const sessionId = await UserService.addRefreshToken(user, refreshToken);
+  // a sign-in just made: enrolment needs no password then
+  await User.updateOne(
+    { _id: user._id, 'sessions.sessionId': sessionId },
+    { $set: { 'sessions.$.method': 'password' } }
+  );
   return UserService.generateAccessToken(user, sessionId);
 }
 

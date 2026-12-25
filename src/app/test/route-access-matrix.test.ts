@@ -56,6 +56,7 @@ const ACCESS = {
     'POST /v1/user/2fa/enable',
     'POST /v1/user/2fa/disable',
     'POST /v1/user/2fa/recovery-codes',
+    'POST /v1/user/2fa/trusted-devices/forget',
     'GET /v1/user/me',
     'GET /v1/user/backup-key',
     'PUT /v1/user/me',
