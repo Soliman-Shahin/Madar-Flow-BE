@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import userRoutes from './user.route';
+import twoFactorRoutes from './two-factor.route';
 import categoryRoutes from './category.route';
 import expenseRoutes from './expense.route';
 import receiptRoutes from './receipt.route';
@@ -28,6 +29,7 @@ import {
 
 const router = Router();
 
+router.use('/user/2fa', twoFactorRoutes);
 router.use('/user', userRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/expenses', expenseRoutes);

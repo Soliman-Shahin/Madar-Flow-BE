@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { effectiveRole } from '../shared/two-factor-policy';
 import { Plan, IPlan } from '../models/plan.model';
 import { Subscription } from '../models/subscription.model';
 import { User, UserDocument } from '../models/user.model';
@@ -222,8 +223,9 @@ export class PlanService {
     );
 
     let rolePermissions: Permission[] = [];
-    if (user.role) {
-      const role = await roleService.getRoleBySlug(user.role);
+    const roleSlug = effectiveRole(user);
+    if (roleSlug) {
+      const role = await roleService.getRoleBySlug(roleSlug);
       if (role) {
         rolePermissions = role.permissions;
       }

@@ -255,6 +255,12 @@ router.put(
   requireAdmin,
   adminController.restoreUser.bind(adminController)
 );
+// A staff member or user who lost the authenticator and the recovery codes.
+router.post(
+  '/users/:id/two-factor/reset',
+  requireSuperAdmin,
+  adminController.resetTwoFactor.bind(adminController)
+);
 router.delete(
   '/users/:id',
   requireAdmin,

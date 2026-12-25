@@ -102,6 +102,8 @@ export const conditionalCsrfProtection = (
     '/v1/user/auth/google/exchange',
     '/v1/user/google',
     '/v1/user/login',
+    // The second sign-in step, like login.
+    '/v1/user/2fa/verify',
     // Email sign-up returns tokens in the body (no session cookie), like login.
     '/v1/user/signup',
     '/v1/user/verify-otp',

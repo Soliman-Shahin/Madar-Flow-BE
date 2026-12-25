@@ -14,6 +14,7 @@ const money = require('./postman-money-flow.cjs');
 const mounts = {
   ...money.mounts,
   'user.route.ts': [{ variable: 'router', prefix: '/user', tag: 'Authentication' }],
+  'two-factor.route.ts': [{ variable: 'router', prefix: '/user/2fa', tag: 'Authentication' }],
   'category.route.ts': [{ variable: 'router', prefix: '/categories', tag: 'Categories' }],
   'expense.route.ts': [{ variable: 'router', prefix: '/expenses', tag: 'Expenses' }],
   'plan.route.ts': [{ variable: 'router', prefix: '/plans', tag: 'Plans' }],

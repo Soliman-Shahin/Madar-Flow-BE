@@ -27,6 +27,7 @@ import {
   revokeCurrentBiometric,
 } from '../controllers';
 import { UserService } from '../services/user.service';
+import { TwoFactorService } from '../services/two-factor.service';
 import { normalizeEmail } from '../shared/email';
 import {
   asksForCookieTransport,
@@ -320,6 +321,15 @@ router.post(
         .json({ success: false, message: 'Invalid or expired exchange code' });
     }
 
+    if (user.twoFactorEnabled)
+      return sendSuccess(res, {
+        twoFactorRequired: true,
+        challengeToken: await TwoFactorService.createChallenge(
+          user._id,
+          'google_web'
+        ),
+      });
+
     const { refreshToken, accessToken } =
       await UserService.createAuthenticatedSession(
         user,
@@ -506,6 +516,14 @@ router.post('/auth/google/native', loginRateLimiter, async (req: Request, res: R
 
     if (!user || user._isDeleted || user.isActive === false)
       return res.status(401).json({ message: 'Account unavailable' });
+    if (user.twoFactorEnabled)
+      return sendSuccess(res, {
+        twoFactorRequired: true,
+        challengeToken: await TwoFactorService.createChallenge(
+          (user as any)._id,
+          'google_native'
+        ),
+      });
     const clientPlatform = req.get('x-client-platform');
     const platform = clientPlatform === 'ios' ? 'ios' : 'android';
     const { refreshToken, accessToken } =
