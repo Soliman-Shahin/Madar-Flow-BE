@@ -11,7 +11,7 @@ import { getSocketService } from './socket.service';
 import logger from './logger.service';
 import { QueryFilter } from 'mongoose';
 import { normalizeEmail } from '../shared/email';
-import { Plan } from '../models/plan.model';
+import { planService } from './plan.service';
 config();
 
 const ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET!;
@@ -206,10 +206,10 @@ export class UserService {
     keepSessionId: string
   ): Promise<void> {
     try {
-      const plan = await Plan.findOne({ slug: user.plan })
-        .select('limits.maxDevices')
-        .lean();
-      const max = (plan as any)?.limits?.maxDevices;
+      const { limits } = await planService.getUserPlanContext(
+        user._id.toString()
+      );
+      const max = limits.maxDevices;
       if (typeof max !== 'number' || max < 1) return; // unlimited / not set
 
       const now = Math.floor(Date.now() / 1000);

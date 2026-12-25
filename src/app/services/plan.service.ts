@@ -214,9 +214,12 @@ export class PlanService {
       .lean<UserDocument>();
     if (!user) throw new NotFoundError('User', userId);
 
-    const plan = await this.getPlanBySlug(user.plan);
     const isExpired =
       user.planExpiresAt != null && new Date(user.planExpiresAt) < new Date();
+    // A paid period that ended gives what Free gives, until it is renewed.
+    const plan = await this.getPlanBySlug(
+      isExpired ? PlanSlug.Free : user.plan
+    );
 
     let rolePermissions: Permission[] = [];
     if (user.role) {
@@ -247,13 +250,8 @@ export class PlanService {
    * Returns detailed plan info + usage stats for the current user.
    */
   async getMyPlan(userId: string) {
-    const user = await User.findById(userId)
-      .select('plan planExpiresAt customPermissions')
-      .lean<UserDocument>();
-    if (!user) throw new NotFoundError('User', userId);
-
-    const plan = await this.getPlanBySlug(user.plan);
     const context = await this.getUserPlanContext(userId);
+    const plan = await this.getPlanBySlug(context.planSlug);
 
     const categoriesCount = await this.countCategories(userId);
     const transactionsThisMonth = await this.getTransactionsThisMonth(userId);
@@ -498,7 +496,14 @@ export class PlanService {
 
     const plan = await this.getPlanBySlug(planSlug);
 
-    if (user.plan === planSlug) {
+    const now = new Date();
+    const expiresAt =
+      plan.billingCycle === 'lifetime' || durationDays === null
+        ? null
+        : new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+
+    // Same plan with a paid period is a renewal; without one nothing changes.
+    if (user.plan === planSlug && !expiresAt && !user.planExpiresAt) {
       logger.debug('[SUBSCRIPTION-BE-TRACE][SAME-PLAN-NOOP]', {
         plan: planSlug,
       });
@@ -506,15 +511,7 @@ export class PlanService {
     }
 
     user.plan = planSlug;
-    const now = new Date();
-
-    if (plan.billingCycle === 'lifetime' || durationDays === null) {
-      user.planExpiresAt = null;
-    } else {
-      user.planExpiresAt = new Date(
-        now.getTime() + durationDays * 24 * 60 * 60 * 1000
-      );
-    }
+    user.planExpiresAt = expiresAt;
 
     await user.save();
 
