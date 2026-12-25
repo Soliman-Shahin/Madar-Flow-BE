@@ -346,6 +346,7 @@ export class PlanController {
         undefined,
         `Manually assigned by admin ${adminId}`
       );
+      permissionCacheService.invalidateUser(userId);
 
       logger.info(
         `Admin ${adminId} assigned plan ${planSlug} to user ${userId} for ${durationDays ?? 30} days`
