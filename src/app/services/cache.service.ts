@@ -160,27 +160,6 @@ class CacheService {
     if (!this.enabled) return undefined;
     return this.cache.getTtl(key);
   }
-
-  /**
-   * Generate cache key for user data
-   */
-  static userKey(userId: string): string {
-    return `user:${userId}`;
-  }
-
-  /**
-   * Generate cache key for categories
-   */
-  static categoriesKey(userId: string): string {
-    return `categories:${userId}`;
-  }
-
-  /**
-   * Generate cache key for expenses
-   */
-  static expensesKey(userId: string, filters?: string): string {
-    return filters ? `expenses:${userId}:${filters}` : `expenses:${userId}`;
-  }
 }
 
 // Export singleton instance

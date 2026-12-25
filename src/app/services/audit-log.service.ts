@@ -101,68 +101,6 @@ class AuditLogService {
   }
 
   /**
-   * Log a user action (convenience method)
-   */
-  async logUserAction(params: {
-    actorId: string;
-    actorRole: UserRole;
-    actorEmail?: string;
-    action: AuditAction;
-    targetUserId?: string;
-    changes?: Record<string, any>;
-    metadata?: Record<string, any>;
-    req?: Request;
-  }): Promise<IAuditLog> {
-    return this.log({
-      ...params,
-      severity: AuditSeverity.INFO,
-    });
-  }
-
-  /**
-   * Log a security event (convenience method)
-   */
-  async logSecurityEvent(params: {
-    actorId?: string;
-    action: AuditAction;
-    success: boolean;
-    errorMessage?: string;
-    metadata?: Record<string, any>;
-    req?: Request;
-  }): Promise<IAuditLog> {
-    return this.log({
-      ...params,
-      severity: params.success ? AuditSeverity.WARNING : AuditSeverity.ERROR,
-    });
-  }
-
-  /**
-   * Log a permission denial
-   */
-  async logPermissionDenied(params: {
-    actorId?: string;
-    actorRole?: UserRole;
-    action: string;
-    requiredPermission: string;
-    currentPlan?: string;
-    req?: Request;
-  }): Promise<IAuditLog> {
-    return this.log({
-      actorId: params.actorId,
-      actorRole: params.actorRole,
-      action: AuditAction.PERMISSION_DENIED,
-      severity: AuditSeverity.WARNING,
-      success: false,
-      metadata: {
-        attemptedAction: params.action,
-        requiredPermission: params.requiredPermission,
-        currentPlan: params.currentPlan,
-      },
-      req: params.req,
-    });
-  }
-
-  /**
    * Log an access denial
    */
   async logAccessDenied(params: {

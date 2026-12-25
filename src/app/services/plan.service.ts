@@ -10,7 +10,6 @@ import {
   PlanLimits,
   UserPlanContext,
   PLAN_WEIGHTS,
-  AdminUpdateUserPlanBody,
 } from '../types/plan.types';
 import { Permission } from '../types/permissions.types';
 import {
@@ -450,31 +449,6 @@ export class PlanService {
       return new Date(now.setFullYear(now.getFullYear() + 1));
     }
     return null;
-  }
-
-  // ── Admin: Update User Plan ────────────────────────────────────────────────
-
-  async adminUpdateUserPlan(
-    userId: string,
-    body: AdminUpdateUserPlanBody
-  ): Promise<void> {
-    const user = await User.findById(userId);
-    if (!user) throw new NotFoundError('User', userId);
-
-    if (body.planSlug) {
-      await this.getPlanBySlug(body.planSlug);
-      user.plan = body.planSlug;
-    }
-
-    if (body.durationDays !== undefined) {
-      const now = new Date();
-      user.planExpiresAt = new Date(
-        now.getTime() + body.durationDays * 24 * 60 * 60 * 1000
-      );
-    }
-
-    await user.save();
-    logger.info(`Admin updated plan for user ${userId}`);
   }
 
   // ── Usage Stats ────────────────────────────────────────────────────────────

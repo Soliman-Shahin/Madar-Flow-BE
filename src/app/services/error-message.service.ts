@@ -1,5 +1,4 @@
 import { Permission } from '../types/permissions.types';
-import { PermissionScope } from '../types/permission-scopes.types';
 import { PlanSlug } from '../types/plan.types';
 
 /**
@@ -42,91 +41,6 @@ class ErrorMessageService {
       upgradeUrl: `/plans/upgrade?from=${currentPlan}&to=${requiredPlan}&feature=${permission}`,
       requiredPlan,
       learnMoreUrl: `/plans/compare?highlight=${permission}`,
-    };
-  }
-
-  /**
-   * Generate a detailed scope denied message
-   */
-  getScopeDeniedMessage(params: {
-    scope: PermissionScope;
-    currentPlan: PlanSlug;
-  }): {
-    message: string;
-    suggestion: string;
-    upgradeUrl: string;
-    requiredPlan: PlanSlug;
-  } {
-    const { scope, currentPlan } = params;
-
-    const requiredPlan = this.getMinimumPlanForScope(scope);
-    const scopeName = this.getScopeName(scope);
-
-    return {
-      message: `The "${scopeName}" feature set is not available on your ${this.getPlanDisplayName(currentPlan)} plan.`,
-      suggestion: `Upgrade to ${this.getPlanDisplayName(requiredPlan)} to access all ${scopeName} features.`,
-      upgradeUrl: `/plans/upgrade?from=${currentPlan}&to=${requiredPlan}&scope=${scope}`,
-      requiredPlan,
-    };
-  }
-
-  /**
-   * Generate plan limit exceeded message
-   */
-  getPlanLimitMessage(params: {
-    limitType: 'categories' | 'transactions' | 'backups' | 'devices';
-    currentCount: number;
-    maxAllowed: number;
-    currentPlan: PlanSlug;
-  }): {
-    message: string;
-    suggestion: string;
-    upgradeUrl: string;
-    details: {
-      current: number;
-      limit: number;
-      remaining: number;
-    };
-  } {
-    const { limitType, currentCount, maxAllowed, currentPlan } = params;
-
-    const limitName = this.getLimitDisplayName(limitType);
-    const nextPlan = this.getNextPlan(currentPlan);
-
-    return {
-      message: `You've reached your ${limitName} limit (${currentCount}/${maxAllowed}) on the ${this.getPlanDisplayName(currentPlan)} plan.`,
-      suggestion: nextPlan
-        ? `Upgrade to ${this.getPlanDisplayName(nextPlan)} for ${this.getNextPlanLimit(limitType, nextPlan)} ${limitName}.`
-        : 'You are on the highest plan. Contact support for enterprise options.',
-      upgradeUrl: `/plans/upgrade?from=${currentPlan}&to=${nextPlan}&reason=limit_${limitType}`,
-      details: {
-        current: currentCount,
-        limit: maxAllowed,
-        remaining: Math.max(0, maxAllowed - currentCount),
-      },
-    };
-  }
-
-  /**
-   * Generate plan expired message
-   */
-  getPlanExpiredMessage(params: { plan: PlanSlug; expiredAt: Date }): {
-    message: string;
-    suggestion: string;
-    renewUrl: string;
-    daysExpired: number;
-  } {
-    const { plan, expiredAt } = params;
-    const daysExpired = Math.floor(
-      (Date.now() - new Date(expiredAt).getTime()) / (1000 * 60 * 60 * 24)
-    );
-
-    return {
-      message: `Your ${this.getPlanDisplayName(plan)} subscription expired ${daysExpired} day${daysExpired !== 1 ? 's' : ''} ago.`,
-      suggestion:
-        'Renew your subscription to continue accessing premium features.',
-      renewUrl: `/plans/renew?plan=${plan}`,
-      daysExpired,
     };
   }
 
@@ -215,16 +129,6 @@ class ErrorMessageService {
   }
 
   /**
-   * Get minimum plan required for a scope
-   */
-  private getMinimumPlanForScope(scope: PermissionScope): PlanSlug {
-    if (scope.includes('admin')) return PlanSlug.Premium;
-    if (scope.includes('advanced') || scope.includes('full'))
-      return PlanSlug.Pro;
-    return PlanSlug.Free;
-  }
-
-  /**
    * Get user-friendly feature name
    */
   private getFeatureName(permission: Permission): string {
@@ -243,13 +147,6 @@ class ErrorMessageService {
   }
 
   /**
-   * Get user-friendly scope name
-   */
-  private getScopeName(scope: PermissionScope): string {
-    return scope.replace(/[:*]/g, ' ').replace(/_/g, ' ');
-  }
-
-  /**
    * Get user-friendly plan name
    */
   private getPlanDisplayName(plan: PlanSlug): string {
@@ -259,59 +156,6 @@ class ErrorMessageService {
       [PlanSlug.Premium]: 'Premium',
     };
     return names[plan] || plan;
-  }
-
-  /**
-   * Get user-friendly limit name
-   */
-  private getLimitDisplayName(limitType: string): string {
-    const names: Record<string, string> = {
-      categories: 'categories',
-      transactions: 'monthly transactions',
-      backups: 'backup files',
-      devices: 'connected devices',
-    };
-    return names[limitType] || limitType;
-  }
-
-  /**
-   * Get next plan in hierarchy
-   */
-  private getNextPlan(currentPlan: PlanSlug): PlanSlug | null {
-    const hierarchy = [PlanSlug.Free, PlanSlug.Pro, PlanSlug.Premium];
-    const currentIndex = hierarchy.indexOf(currentPlan);
-    return currentIndex < hierarchy.length - 1
-      ? hierarchy[currentIndex + 1]
-      : null;
-  }
-
-  /**
-   * Get limit for next plan
-   */
-  private getNextPlanLimit(limitType: string, plan: PlanSlug): string {
-    // This would ideally fetch from plan configuration
-    const limits: Record<PlanSlug, Record<string, string>> = {
-      [PlanSlug.Free]: {
-        categories: '10',
-        transactions: '50',
-        backups: '3',
-        devices: '1',
-      },
-      [PlanSlug.Pro]: {
-        categories: '50',
-        transactions: '500',
-        backups: '20',
-        devices: '5',
-      },
-      [PlanSlug.Premium]: {
-        categories: 'unlimited',
-        transactions: 'unlimited',
-        backups: 'unlimited',
-        devices: 'unlimited',
-      },
-    };
-
-    return limits[plan]?.[limitType] || 'more';
   }
 
   /**

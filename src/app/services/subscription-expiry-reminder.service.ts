@@ -104,6 +104,3 @@ export class SubscriptionExpiryReminderService {
     return result;
   }
 }
-
-export const subscriptionExpiryReminderService =
-  SubscriptionExpiryReminderService;

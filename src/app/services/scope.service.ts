@@ -5,8 +5,6 @@ import {
   expandScope,
   expandScopes,
   hasScope,
-  hasAnyScope,
-  hasAllScopes,
   getUserScopes,
   SCOPE_BUNDLES,
   getBundlePermissions,
@@ -31,40 +29,6 @@ class ScopeService {
       return hasScope(permissions, scope);
     } catch (error: unknown) {
       logger.error(`Error checking user scope: ${errorMessage(error)}`);
-      return false;
-    }
-  }
-
-  /**
-   * Check if a user has any of the specified scopes
-   */
-  async userHasAnyScope(
-    userId: string,
-    scopes: PermissionScope[]
-  ): Promise<boolean> {
-    try {
-      const permissions =
-        await permissionCacheService.getUserPermissions(userId);
-      return hasAnyScope(permissions, scopes);
-    } catch (error: unknown) {
-      logger.error(`Error checking user scopes: ${errorMessage(error)}`);
-      return false;
-    }
-  }
-
-  /**
-   * Check if a user has all of the specified scopes
-   */
-  async userHasAllScopes(
-    userId: string,
-    scopes: PermissionScope[]
-  ): Promise<boolean> {
-    try {
-      const permissions =
-        await permissionCacheService.getUserPermissions(userId);
-      return hasAllScopes(permissions, scopes);
-    } catch (error: unknown) {
-      logger.error(`Error checking user scopes: ${errorMessage(error)}`);
       return false;
     }
   }
@@ -186,24 +150,6 @@ class ScopeService {
       return 'resource';
     }
     return 'feature';
-  }
-
-  /**
-   * Compare two sets of scopes and return the difference
-   */
-  compareScopesets(
-    currentScopes: PermissionScope[],
-    targetScopes: PermissionScope[]
-  ): {
-    added: PermissionScope[];
-    removed: PermissionScope[];
-    unchanged: PermissionScope[];
-  } {
-    const added = targetScopes.filter((s) => !currentScopes.includes(s));
-    const removed = currentScopes.filter((s) => !targetScopes.includes(s));
-    const unchanged = currentScopes.filter((s) => targetScopes.includes(s));
-
-    return { added, removed, unchanged };
   }
 
   /**

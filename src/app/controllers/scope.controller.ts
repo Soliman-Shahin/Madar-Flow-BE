@@ -161,10 +161,14 @@ class ScopeController {
         return sendError(res, 'Unauthorized', 401, 'AUTH_REQUIRED');
       }
 
-      if (!Array.isArray(scopes) || scopes.length === 0) {
+      if (
+        !Array.isArray(scopes) ||
+        scopes.length === 0 ||
+        !scopes.every((s) => Object.values(PermissionScope).includes(s))
+      ) {
         return sendError(
           res,
-          'scopes must be a non-empty array',
+          'scopes must be a non-empty array of known scopes',
           400,
           'VALIDATION_ERROR'
         );
