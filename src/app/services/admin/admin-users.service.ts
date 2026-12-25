@@ -266,10 +266,14 @@ export class AdminUsersService {
       user._isDeleted = true;
       await user.save();
 
-      await Expense.updateMany({ user: user._id }, { _isDeleted: true });
+      const removal = { $set: { _isDeleted: true, _deletedWith: user._id } };
+      await Expense.updateMany(
+        { user: user._id, _isDeleted: { $ne: true } },
+        removal
+      );
       await Category.updateMany(
-        { user: user._id, isDefault: false },
-        { _isDeleted: true }
+        { user: user._id, isDefault: false, _isDeleted: { $ne: true } },
+        removal
       );
 
       await auditAndNotifyStaff({
@@ -310,11 +314,13 @@ export class AdminUsersService {
       user._isDeleted = false;
       await user.save();
 
-      await Expense.updateMany({ user: user._id }, { _isDeleted: false });
-      await Category.updateMany(
-        { user: user._id, isDefault: false },
-        { _isDeleted: false }
-      );
+      const removedTogether = { user: user._id, _deletedWith: user._id };
+      const undo = {
+        $set: { _isDeleted: false },
+        $unset: { _deletedWith: 1 as const },
+      };
+      await Expense.updateMany(removedTogether, undo);
+      await Category.updateMany(removedTogether, undo);
 
       await auditAndNotifyStaff({
         req,

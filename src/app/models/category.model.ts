@@ -22,6 +22,7 @@ export interface ICategory extends Document {
   _version?: number;
   _resolutionConflictId?: string;
   _isDeleted?: boolean;
+  _deletedWith?: Types.ObjectId;
   _conflictData?: any;
   _clientId?: string;
   // Mongoose timestamps
@@ -54,6 +55,9 @@ const categorySchema = new Schema(
     _version: { type: Number, default: 1 },
     _resolutionConflictId: { type: String },
     _isDeleted: { type: Boolean, default: false },
+    // The category or user whose removal by staff took this row along; restoring
+    // that one brings back only these rows. Never sent to devices.
+    _deletedWith: { type: Schema.Types.ObjectId, select: false },
     _conflictData: { type: Schema.Types.Mixed },
     _clientId: { type: String },
   },
