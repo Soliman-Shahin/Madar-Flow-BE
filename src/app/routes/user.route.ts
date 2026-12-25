@@ -256,6 +256,8 @@ router.delete(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: { $ne: auth.sessionId } } } }
     );
+    // Signing a device out remotely is what a lost phone gets: no skipping the code after.
+    await TwoFactorService.forgetDevices(auth.user_id!);
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },
@@ -276,6 +278,8 @@ router.delete(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: req.params.sessionId } } }
     );
+    // A trust token is not tied to a session, so all phones are asked again.
+    await TwoFactorService.forgetDevices(auth.user_id!);
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },

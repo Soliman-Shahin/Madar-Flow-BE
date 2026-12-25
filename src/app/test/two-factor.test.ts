@@ -234,10 +234,21 @@ describe('two-factor sign-in', () => {
         .body.data.twoFactorRequired
     ).toBe(true);
 
+    const signedOut = await request(app)
+      .delete('/v1/user/sessions/others')
+      .set('Authorization', `Bearer ${again.body.data.accessToken}`);
+    expect(signedOut.status).toBe(200);
+    expect(
+      (await signIn('trust@example.test', { trustedDevice })).body.data
+        .twoFactorRequired
+    ).toBe(true);
+
+    const renewed = (await verify('trust@example.test', codes[1])).body.data
+      .trustToken;
     const user = await User.findOne({ email: 'trust@example.test' });
     await UserService.endAllAccess(user!, 'password_reset');
     expect(
-      (await signIn('trust@example.test', { trustedDevice })).body.data
+      (await signIn('trust@example.test', { trustedDevice: renewed })).body.data
         .twoFactorRequired
     ).toBe(true);
 
