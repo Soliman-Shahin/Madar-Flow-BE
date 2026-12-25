@@ -184,14 +184,15 @@ export class AdminController {
     try {
       const authReq = req as AuthenticatedRequest;
       const id = req.params.id as string;
-      // Your own is turned off with a code, never from here.
-      if (id === authReq.user_id) {
-        sendError(res, 'Use your own security settings', 400, 'BAD_REQUEST');
-        return;
-      }
       const user = isValidObjectId(id) ? await User.findById(id) : null;
       if (!user) {
         sendError(res, 'User not found', 404, 'NOT_FOUND');
+        return;
+      }
+      // Your own is turned off with a code, never from here. Compared after
+      // loading: the same id can be written in another letter case.
+      if (user._id.toString() === authReq.user_id) {
+        sendError(res, 'Use your own security settings', 400, 'BAD_REQUEST');
         return;
       }
       await TwoFactorService.disable(user._id);
@@ -199,7 +200,7 @@ export class AdminController {
       await auditLogService.log({
         req: authReq,
         action: AuditAction.TWO_FACTOR_DISABLED,
-        targetUserId: id,
+        targetUserId: user._id.toString(),
         success: true,
       });
       sendSuccess(res, { enabled: false }, 'Two-factor sign-in turned off');

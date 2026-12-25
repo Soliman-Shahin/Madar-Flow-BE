@@ -32,6 +32,14 @@ const wrongCode = (res: Response, result: 'wrong' | 'locked') =>
     ? sendError(res, 'Too many wrong codes. Try again later', 429, 'TWO_FACTOR_LOCKED')
     : sendError(res, 'Wrong code', 422, 'TWO_FACTOR_INVALID_CODE');
 
+const REAUTH_WINDOW_MS = 10 * 60 * 1000;
+const signedInRecently = (user: any, req: Request) => {
+  const { sessionId } = req as AuthenticatedRequest;
+  const session = user.sessions.find((s: any) => s.sessionId === sessionId);
+  const signedInAt = session?.createdAt?.getTime() ?? 0;
+  return Date.now() - signedInAt < REAUTH_WINDOW_MS;
+};
+
 const account = async (req: Request) => {
   const auth = req as AuthenticatedRequest;
   return (await User.findById(auth.user_id).select('-image'))!;
@@ -137,6 +145,9 @@ router.post(
       !(await bcrypt.compare(String(req.body?.password ?? ''), user.password))
     )
       return sendError(res, 'Wrong password', 422, 'INVALID_PASSWORD');
+    // With no password to ask for, only a sign-in made just now will do.
+    if (!user.password && !signedInRecently(user, req))
+      return sendError(res, 'Sign in again to turn this on', 403, 'REAUTH_REQUIRED');
     return sendSuccess(res, await TwoFactorService.beginSetup(user));
   })
 );

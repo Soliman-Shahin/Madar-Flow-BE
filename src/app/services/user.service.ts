@@ -463,9 +463,6 @@ export class UserService {
     }
     user.signupType = SignupType.Google;
     user.set('password', undefined);
-    // Whoever set the unproven password may have set two-factor too.
-    user.twoFactorEnabled = false;
-    user.set('twoFactor', undefined);
     await this.endAllAccess(user, 'email_proven');
   }
 

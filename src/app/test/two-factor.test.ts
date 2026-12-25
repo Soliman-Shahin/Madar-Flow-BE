@@ -163,7 +163,7 @@ describe('two-factor sign-in', () => {
     expect(off.status).toBe(403);
   });
 
-  it('lets a super admin reset someone else, and a proven e-mail drop it', async () => {
+  it('lets a super admin reset someone else; proving the e-mail keeps it', async () => {
     const admin = await account('root@example.test', {
       role: UserRole.SuperAdmin,
     });
@@ -176,6 +176,12 @@ describe('two-factor sign-in', () => {
       admin.body.data.accessToken
     );
     expect(reset.status).toBe(200);
+    const self = await post(
+      `/v1/admin/users/${admin.body.data.user._id.toUpperCase()}/two-factor/reset`,
+      {},
+      admin.body.data.accessToken
+    );
+    expect(self.status).toBe(400);
     expect((await login('lost@example.test')).body.data.accessToken).toBeTruthy();
 
     const squatted = await account('squat@example.test');
@@ -183,7 +189,30 @@ describe('two-factor sign-in', () => {
     const user = await User.findOne({ email: 'squat@example.test' });
     await UserService.proveEmail(user!);
     const after = await User.findById(user!._id).select('+twoFactor').lean();
-    expect(after!.twoFactorEnabled).toBe(false);
-    expect(after!.twoFactor).toBeUndefined();
+    // Whoever only holds the Google account does not get past the code.
+    expect(after!.twoFactorEnabled).toBe(true);
+    expect(after!.twoFactor!.secret).toBeTruthy();
+  });
+
+  it('wants a fresh sign-in from an account with no password', async () => {
+    const first = await account('google-only@example.test');
+    const token = first.body.data.accessToken;
+    await User.updateOne(
+      { email: 'google-only@example.test' },
+      {
+        $unset: { password: 1 },
+        $set: {
+          signupType: 'google',
+          'sessions.$[].createdAt': new Date(Date.now() - 11 * 60 * 1000),
+        },
+      }
+    );
+    const stale = await post('/v1/user/2fa/setup', {}, token);
+    expect(stale.body.error.code).toBe('REAUTH_REQUIRED');
+    await User.updateOne(
+      { email: 'google-only@example.test' },
+      { $set: { 'sessions.$[].createdAt': new Date() } }
+    );
+    expect((await post('/v1/user/2fa/setup', {}, token)).status).toBe(200);
   });
 });
