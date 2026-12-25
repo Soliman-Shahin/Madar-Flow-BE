@@ -15,6 +15,7 @@ import {
 } from '../models';
 import { AuditAction } from '../models/audit-log.model';
 import { ReceiptScanUsage } from '../models/receipt-scan-usage.model';
+import { UserService } from '../services/user.service';
 import userRoutes from '../routes/user.route';
 import { advancedEncryptionMiddleware } from '../middleware/encryption-advanced.middleware';
 import { encryptCryptoJS } from '../shared/encryption-cryptojs-compat';
@@ -203,6 +204,41 @@ describe('Self-service account deletion', () => {
     const accessToken = await fresh.generateAccessAuthToken();
 
     const res = await deleteRequest(accessToken, { confirmation: 'DELETE' });
+    expect(res.status).toBe(200);
+    expect(await User.exists({ _id: user._id })).toBeNull();
+  });
+
+  it('tells the app to ask for the password a Google account got through a reset', async () => {
+    const NEW_PASSWORD = 'Brand-New-Password-58!';
+    const email = 'google-then-password@example.test';
+    const user = await User.create({
+      email,
+      signupType: 'google',
+      socialId: 'google-subject-2',
+      passwordResetTokenHash: UserService.hashPasswordResetToken('reset-link'),
+      passwordResetExpiresAt: new Date(Date.now() + 60_000),
+    } as any);
+
+    const reset = await request(app)
+      .post('/v1/user/password/reset')
+      .send({ token: 'reset-link', password: NEW_PASSWORD });
+    expect(reset.status).toBe(200);
+
+    // The app asks for the password only when the account type is "normal".
+    const fresh = (await User.findById(user._id))!;
+    expect(fresh.toJSON().signupType).toBe('normal');
+    await fresh.createSession();
+    const signedInAgain = (await User.findById(user._id))!;
+    const accessToken = await signedInAgain.generateAccessAuthToken();
+
+    const without = await deleteRequest(accessToken, {
+      confirmation: 'DELETE',
+    });
+    expect(without.status).toBe(422);
+    const res = await deleteRequest(accessToken, {
+      password: NEW_PASSWORD,
+      confirmation: 'DELETE',
+    });
     expect(res.status).toBe(200);
     expect(await User.exists({ _id: user._id })).toBeNull();
   });

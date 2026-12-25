@@ -282,6 +282,9 @@ UserSchema.methods.toJSON = function () {
   const user = this;
   const userObject = user.toObject();
 
+  // The app asks for the password before deleting only a "normal" account; a Google one can get a password through a reset.
+  if (userObject.password) userObject.signupType = SignupType.Normal;
+
   // return the document except the password and sessions (these shouldn't be made available)
   return _.omit(userObject, ['password', 'sessions']);
 };
