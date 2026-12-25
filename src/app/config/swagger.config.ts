@@ -26,10 +26,6 @@ const swaggerDefinition = {
       url: 'http://localhost:3000/v1',
       description: 'Development server',
     },
-    {
-      url: 'https://expenses-wallet.up.railway.app/v1',
-      description: 'Production server',
-    },
   ],
   components: {
     securitySchemes: {
