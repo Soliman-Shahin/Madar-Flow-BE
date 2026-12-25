@@ -4,7 +4,6 @@ import { sendError } from '../shared/helper';
 import { planService } from '../services/plan.service';
 import { permissionCacheService } from '../services/permission-cache.service';
 import { temporaryPermissionService } from '../services/temporary-permission.service';
-import { errorMessageService } from '../services/error-message.service';
 import { UserPlanContext, PlanLimits } from '../types/plan.types';
 import { AuthenticatedRequest } from './access.middleware';
 import { PlanRequest } from './permission.middleware';
@@ -168,46 +167,4 @@ export const checkPlanLimit = (limitType: LimitType) => {
       sendError(res, 'Failed to check plan limits', 500, 'INTERNAL_ERROR');
     }
   };
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// rejectExpiredPlan
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * rejectExpiredPlan
- *
- * Middleware that blocks access if the user's paid plan has expired.
- * Typically used on routes that require a paid plan feature.
- *
- * Users on the free plan (which never expires) are not affected.
- */
-export const rejectExpiredPlan = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  const planReq = req as PlanRequest;
-
-  if (!planReq.planContext) {
-    sendError(res, 'Plan context not initialized', 500, 'INTERNAL_ERROR');
-    return;
-  }
-
-  if (planReq.planContext.isExpired) {
-    const errorDetails = errorMessageService.getPlanExpiredMessage({
-      plan: planReq.planContext.planSlug,
-      expiredAt: planReq.planContext.planExpiresAt!,
-    });
-
-    sendError(res, errorDetails.message, 403, 'PLAN_EXPIRED', {
-      expiredAt: planReq.planContext.planExpiresAt,
-      daysExpired: errorDetails.daysExpired,
-      suggestion: errorDetails.suggestion,
-      renewUrl: errorDetails.renewUrl,
-    });
-    return;
-  }
-
-  next();
 };

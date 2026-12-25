@@ -216,25 +216,4 @@ export function createEncryptionMiddleware(customOptions?: EncryptionOptions) {
  */
 export const advancedEncryptionMiddleware = createEncryptionMiddleware();
 
-/**
- * Middleware factory for specific routes
- * Usage: router.use(encryptRoute())
- */
-export function encryptRoute() {
-  return createEncryptionMiddleware({
-    encryptByDefault: true,
-    excludePaths: [],
-  });
-}
-
-/**
- * Disable encryption for specific route
- * Usage: router.use(noEncryption())
- */
-export function noEncryption() {
-  return (_req: Request, _res: Response, next: NextFunction) => {
-    next();
-  };
-}
-
 export default advancedEncryptionMiddleware;

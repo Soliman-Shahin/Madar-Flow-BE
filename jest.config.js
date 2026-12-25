@@ -17,7 +17,7 @@ module.exports = {
   ],
   // A floor: raise it when the figure grows, never lower it.
   coverageThreshold: {
-    global: { statements: 75, branches: 64, functions: 71, lines: 76 },
+    global: { statements: 81, branches: 70, functions: 82, lines: 82 },
   },
   coverageReporters: ['text-summary', 'json-summary'],
   setupFilesAfterEnv: ['<rootDir>/src/app/test/setup.ts'],

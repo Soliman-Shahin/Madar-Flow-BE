@@ -125,7 +125,8 @@ class PermissionMatrixController {
         data: comparison,
       });
     } catch (error: unknown) {
-      res.status(500).json({
+      const notFound = /not found$/.test(errorMessage(error));
+      res.status(notFound ? 404 : 500).json({
         success: false,
         message: 'Failed to compare plans',
         error: errorMessage(error),
@@ -165,7 +166,8 @@ class PermissionMatrixController {
         data: comparison,
       });
     } catch (error: unknown) {
-      res.status(500).json({
+      const notFound = /not found$/.test(errorMessage(error));
+      res.status(notFound ? 404 : 500).json({
         success: false,
         message: 'Failed to compare roles',
         error: errorMessage(error),

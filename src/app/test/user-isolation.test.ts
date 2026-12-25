@@ -290,7 +290,7 @@ function bodies(v: Victim): Record<string, object> {
     'DELETE /v1/user/biometric/current': { deviceId: 'victim_device' },
     'PUT /v1/user/me': { username: 'attacker', _id: v.id, role: 'superadmin' },
     'POST /v1/user/me/delete': { confirmation: 'DELETE', userId: v.id },
-    'POST /v1/scopes/missing': { scopes: ['expense:read'] },
+    'POST /v1/scopes/missing': { scopes: ['expenses:read'] },
     'PATCH /v1/notifications/preferences': { general: { push: false } },
     'POST /v1/sync/push': entity({ _operationType: 'UPDATE' }),
     'POST /v1/sync/bulk': entity({ _isDeleted: true }),

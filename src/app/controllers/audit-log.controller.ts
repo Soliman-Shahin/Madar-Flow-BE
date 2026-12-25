@@ -31,6 +31,15 @@ class AuditLogController {
         sortOrder,
       } = req.query;
 
+      if ([startDate, endDate].some((d) => d && isNaN(Date.parse(String(d))))) {
+        return sendError(
+          res,
+          'startDate and endDate must be dates',
+          400,
+          'VALIDATION_ERROR'
+        );
+      }
+
       const filters: any = {};
 
       if (actorId) filters.actorId = actorId as string;
@@ -137,6 +146,14 @@ class AuditLogController {
 
       const start = new Date(startDate as string);
       const end = new Date(endDate as string);
+      if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+        return sendError(
+          res,
+          'startDate and endDate must be dates',
+          400,
+          'VALIDATION_ERROR'
+        );
+      }
 
       const stats = await auditLogService.getStats(start, end);
 

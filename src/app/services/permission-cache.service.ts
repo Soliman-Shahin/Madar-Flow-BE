@@ -90,28 +90,6 @@ class PermissionCacheService {
   }
 
   /**
-   * Check if user has any of the specified permissions (cached)
-   */
-  async hasAnyPermission(
-    userId: string,
-    permissions: Permission[]
-  ): Promise<boolean> {
-    const userPermissions = await this.getUserPermissions(userId);
-    return permissions.some((p) => userPermissions.includes(p));
-  }
-
-  /**
-   * Check if user has all of the specified permissions (cached)
-   */
-  async hasAllPermissions(
-    userId: string,
-    permissions: Permission[]
-  ): Promise<boolean> {
-    const userPermissions = await this.getUserPermissions(userId);
-    return permissions.every((p) => userPermissions.includes(p));
-  }
-
-  /**
    * Invalidate cache for a specific user
    */
   invalidateUser(userId: string): void {
@@ -208,19 +186,6 @@ class PermissionCacheService {
   }
 
   /**
-   * Set custom TTL for a specific user
-   */
-  setUserTTL(userId: string, ttl: number): void {
-    const key = this.getPlanContextKey(userId);
-    const cached = this.cache.get<UserPlanContext>(key);
-
-    if (cached) {
-      this.cache.set(key, cached, ttl);
-      logger.debug(`Updated TTL for ${key} to ${ttl} seconds`);
-    }
-  }
-
-  /**
    * Warm up cache for multiple users
    */
   async warmUp(userIds: string[]): Promise<void> {
@@ -250,14 +215,6 @@ class PermissionCacheService {
    */
   private getPermissionsKey(userId: string): string {
     return `permissions:${userId}`;
-  }
-
-  /**
-   * Preload permissions for a user (useful for background jobs)
-   */
-  async preload(userId: string): Promise<void> {
-    await this.getUserPlanContext(userId);
-    logger.debug(`Preloaded permissions for user ${userId}`);
   }
 
   /**

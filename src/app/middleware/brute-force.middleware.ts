@@ -98,17 +98,6 @@ class BruteForceProtection {
     return attempt;
   }
 
-  private calculateDelay(attemptCount: number): number {
-    if (!this.config.progressiveDelay) return 0;
-
-    // Progressive delay: 1s, 2s, 4s, 8s, 16s...
-    const baseDelay = 1000; // 1 second
-    const maxDelay = 10000; // Keep below typical client timeout (15s)
-    const delay = Math.min(baseDelay * Math.pow(2, attemptCount - 1), maxDelay);
-
-    return delay;
-  }
-
   /**
    * Check if request should be blocked before authentication
    */
@@ -204,23 +193,6 @@ class BruteForceProtection {
     this.ipAttempts.delete(ip);
   }
 
-  /**
-   * Get current attempt counts (for monitoring)
-   */
-  public getAttemptInfo(email?: string, ip?: string) {
-    const info: any = {};
-
-    if (ip) {
-      info.ip = this.ipAttempts.get(ip) || { count: 0 };
-    }
-
-    if (email) {
-      info.email = this.emailAttempts.get(email.toLowerCase()) || { count: 0 };
-    }
-
-    return info;
-  }
-
   public destroy() {
     clearInterval(this.cleanupInterval);
   }
@@ -246,13 +218,6 @@ export function recordFailedLogin(email: string, ip: string) {
  */
 export function resetLoginAttempts(email: string, ip: string) {
   bruteForceProtection.resetAttempts(email, ip);
-}
-
-/**
- * Get attempt information
- */
-export function getLoginAttempts(email?: string, ip?: string) {
-  return bruteForceProtection.getAttemptInfo(email, ip);
 }
 
 export default bruteForceProtection;

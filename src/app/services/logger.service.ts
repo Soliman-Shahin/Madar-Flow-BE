@@ -1,5 +1,3 @@
-import { Request } from 'express';
-
 /**
  * Advanced Logger Service
  *
@@ -246,20 +244,6 @@ class Logger {
    */
   public createLogger(defaultContext: LogContext): ContextLogger {
     return new ContextLogger(this, defaultContext);
-  }
-
-  /**
-   * Extract request context
-   */
-  public static extractRequestContext(req: Request): LogContext {
-    return {
-      requestId: req.id || Math.random().toString(36).substr(2, 9),
-      userId: req.user_id,
-      ip: req.ip || req.socket.remoteAddress,
-      method: req.method,
-      path: req.path,
-      userAgent: req.get('user-agent'),
-    };
   }
 
   /**

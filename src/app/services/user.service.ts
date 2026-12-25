@@ -240,7 +240,13 @@ export class UserService {
 
       // Tell the person, in the inbox, why a device was signed out.
       const labels = ended.map(
-        (s: any) => s.device || (s.platform === 'web' ? 'Web browser' : s.platform === 'ios' ? 'iPhone or iPad' : 'Android device')
+        (s: any) =>
+          s.device ||
+          (s.platform === 'web'
+            ? 'Web browser'
+            : s.platform === 'ios'
+              ? 'iPhone or iPad'
+              : 'Android device')
       );
       await NotificationService.dispatchUserEvent({
         userId: user._id.toString(),
@@ -256,18 +262,6 @@ export class UserService {
         error: errorMessage(error) || 'unknown error',
       });
     }
-  }
-
-  // Remove a refresh token (on logout or rotation)
-  static async removeRefreshToken(
-    user: UserDocument,
-    refreshToken: string
-  ): Promise<void> {
-    const hashed = hashToken(refreshToken);
-    await User.updateOne(
-      { _id: user._id },
-      { $pull: { sessions: { $or: [{ token: hashed }, { prevToken: hashed }] } } }
-    );
   }
 
   // Find user by refresh token (hashed)
@@ -300,7 +294,12 @@ export class UserService {
             $or: [
               { token: { $in: [hashToken(refreshToken), refreshToken] } },
               ...(graceSeconds > 0
-                ? [{ prevToken: hashToken(refreshToken), prevUntil: { $gt: now } }]
+                ? [
+                    {
+                      prevToken: hashToken(refreshToken),
+                      prevUntil: { $gt: now },
+                    },
+                  ]
                 : []),
             ],
           },
@@ -433,7 +432,12 @@ export class UserService {
       ],
     };
     await User.updateOne(
-      { $or: [{ 'sessions.token': { $in: accepted } }, { 'sessions.prevToken': hashToken(refreshToken) }] },
+      {
+        $or: [
+          { 'sessions.token': { $in: accepted } },
+          { 'sessions.prevToken': hashToken(refreshToken) },
+        ],
+      },
       { $pull: { sessions: match } }
     );
   }

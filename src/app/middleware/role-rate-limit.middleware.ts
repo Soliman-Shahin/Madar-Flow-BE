@@ -117,39 +117,6 @@ export const createRoleBasedRateLimiter = (
 };
 
 /**
- * Predefined rate limiters for common scenarios
- */
-
-/**
- * General API rate limiter
- * Applied to all API routes
- */
-export const generalRateLimiter = createRoleBasedRateLimiter();
-
-/**
- * Strict rate limiter for sensitive operations
- * (e.g., authentication, password reset)
- */
-export const strictRateLimiter = createRoleBasedRateLimiter({
-  [UserRole.User]: {
-    windowMs: 15 * 60 * 1000,
-    max: 10, // Only 10 attempts per 15 minutes
-  },
-  [UserRole.Moderator]: {
-    windowMs: 15 * 60 * 1000,
-    max: 20,
-  },
-  [UserRole.Admin]: {
-    windowMs: 15 * 60 * 1000,
-    max: 50,
-  },
-  [UserRole.SuperAdmin]: {
-    windowMs: 15 * 60 * 1000,
-    max: 100,
-  },
-});
-
-/**
  * Lenient rate limiter for read-only operations
  */
 export const lenientRateLimiter = createRoleBasedRateLimiter({
@@ -172,60 +139,8 @@ export const lenientRateLimiter = createRoleBasedRateLimiter({
 });
 
 /**
- * Export rate limiter (for data export operations)
- */
-export const exportRateLimiter = createRoleBasedRateLimiter({
-  [UserRole.User]: {
-    windowMs: 60 * 60 * 1000, // 1 hour
-    max: 5, // 5 exports per hour
-  },
-  [UserRole.Moderator]: {
-    windowMs: 60 * 60 * 1000,
-    max: 20,
-  },
-  [UserRole.Admin]: {
-    windowMs: 60 * 60 * 1000,
-    max: 50,
-  },
-  [UserRole.SuperAdmin]: {
-    windowMs: 60 * 60 * 1000,
-    max: 100,
-  },
-});
-
-/**
  * Helper: Get rate limit info for a user
  */
 export function getRateLimitInfo(userRole: UserRole): RoleLimitConfig {
   return DEFAULT_ROLE_LIMITS[userRole];
-}
-
-/**
- * Helper: Check if user can make request based on role
- */
-export function canMakeRequest(
-  userRole: UserRole,
-  requestCount: number
-): boolean {
-  const limit = DEFAULT_ROLE_LIMITS[userRole];
-  return requestCount < limit.max;
-}
-
-/**
- * Helper: Get remaining requests for user
- */
-export function getRemainingRequests(
-  userRole: UserRole,
-  requestCount: number
-): number {
-  const limit = DEFAULT_ROLE_LIMITS[userRole];
-  return Math.max(0, limit.max - requestCount);
-}
-
-/**
- * Helper: Get time until rate limit reset
- */
-export function getResetTime(userRole: UserRole, windowStart: Date): Date {
-  const limit = DEFAULT_ROLE_LIMITS[userRole];
-  return new Date(windowStart.getTime() + limit.windowMs);
 }

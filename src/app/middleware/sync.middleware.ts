@@ -8,16 +8,6 @@ export interface SyncRequest extends Request {
 }
 
 /**
- * Middleware to inject sync service into request
- */
-export const injectSyncService = (syncService: SyncService) => {
-  return (req: SyncRequest, res: Response, next: NextFunction) => {
-    req.syncService = syncService;
-    next();
-  };
-};
-
-/**
  * Middleware to track sync operations
  */
 export const trackSyncOperation = (
@@ -208,23 +198,6 @@ export const rateLimitSync = (
 
     next();
   };
-};
-
-/**
- * Middleware to compress sync responses
- */
-export const compressSyncResponse = (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
-  if (req.path.includes('/sync/') || req.originalUrl?.includes('/sync/')) {
-    // Set compression headers
-    res.setHeader('Content-Encoding', 'gzip');
-    res.setHeader('Vary', 'Accept-Encoding');
-  }
-
-  next();
 };
 
 /**
