@@ -101,6 +101,7 @@ async function seedOwnedData(userId: Types.ObjectId) {
     actorId: userId.toString(),
     actorEmail: 'owner@example.test',
     action: AuditAction.USER_LOGIN,
+    changes: { description: 'typed by the owner' },
     timestamp: new Date(),
   } as any);
 }
@@ -169,6 +170,7 @@ describe('Self-service account deletion', () => {
     const logs = await AuditLog.find({ actorId: user._id.toString() }).lean();
     expect(logs.some((l) => l.action === AuditAction.USER_DELETED)).toBe(true);
     expect(logs.every((l) => !l.actorEmail)).toBe(true);
+    expect(logs.every((l) => !l.changes)).toBe(true);
 
     // Other accounts are untouched.
     expect(await Expense.countDocuments({ user: other.user._id })).toBe(1);

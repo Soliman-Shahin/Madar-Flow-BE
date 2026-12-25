@@ -64,7 +64,8 @@ import {
 const router = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  // Kept inside the user record; the app sends a 512 px JPEG, far below this.
+  limits: { fileSize: 1024 * 1024, files: 1 },
 });
 
 /**

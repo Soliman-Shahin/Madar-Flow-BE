@@ -86,7 +86,12 @@ class BruteForceProtection {
     const now = Date.now();
     let attempt = store.get(key);
 
-    if (!attempt || now - attempt.firstAttemptTime > this.config.windowMs) {
+    // A running lock outlives the window it started in.
+    const locked = (attempt?.lockedUntil ?? 0) > now;
+    if (
+      !attempt ||
+      (!locked && now - attempt.firstAttemptTime > this.config.windowMs)
+    ) {
       attempt = {
         count: 0,
         firstAttemptTime: now,
