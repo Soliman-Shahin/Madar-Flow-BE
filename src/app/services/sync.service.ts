@@ -807,6 +807,8 @@ export class SyncService {
           _lastModified: new Date(),
           _version: expectedVersion + 1,
         },
+        // the person's own deletion: a staff restore must not undo it
+        $unset: { _deletedWith: 1 },
       }
     );
     return result.modifiedCount === 1;

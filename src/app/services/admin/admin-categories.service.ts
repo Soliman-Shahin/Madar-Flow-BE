@@ -174,8 +174,8 @@ export class AdminCategoriesService {
       await category.save();
 
       await Expense.updateMany(
-        { category: category._id },
-        { $set: { _isDeleted: true } }
+        { category: category._id, _isDeleted: { $ne: true } },
+        { $set: { _isDeleted: true, _deletedWith: category._id } }
       );
 
       await auditAndNotifyStaff({
@@ -209,8 +209,8 @@ export class AdminCategoriesService {
       await category.save();
 
       await Expense.updateMany(
-        { category: category._id },
-        { _isDeleted: false }
+        { category: category._id, _deletedWith: category._id },
+        { $set: { _isDeleted: false }, $unset: { _deletedWith: 1 } }
       );
 
       await auditAndNotifyStaff({

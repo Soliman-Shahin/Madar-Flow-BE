@@ -124,6 +124,7 @@ export class AdminExpensesService {
       if (!expense) throw new NotFoundError('Expense');
 
       expense._isDeleted = false;
+      expense.set('_deletedWith', undefined);
       await expense.save();
 
       await auditAndNotifyStaff({

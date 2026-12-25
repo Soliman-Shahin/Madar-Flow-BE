@@ -225,7 +225,11 @@ export class ExpenseService {
     // Soft delete for sync purposes
     const deleted = await Expense.findOneAndUpdate(
       { _id: id, user: userId },
-      revisionUpdate({}, { _isDeleted: true }),
+      {
+        ...revisionUpdate({}, { _isDeleted: true }),
+        // the person's own deletion: a staff restore must not undo it
+        $unset: { _deletedWith: 1 },
+      },
       { returnDocument: 'after' }
     );
 
