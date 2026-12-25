@@ -1,13 +1,16 @@
 export const CONSENT_VERSIONS = {
-  terms: '2026-09-01',
-  privacy: '2026-09-01',
+  terms: '2026-12-16',
+  privacy: '2026-12-16',
 } as const;
+// Installed app builds still send this one. The text they show is the published one, so the
+// current version is what gets recorded.
+const OLDER_VERSION = '2026-09-01';
 export function validateNewAccountConsent(input: any): boolean {
   return (
     input.termsAccepted === true &&
     input.privacyAccepted === true &&
-    input.termsVersion === CONSENT_VERSIONS.terms &&
-    input.privacyVersion === CONSENT_VERSIONS.privacy
+    [CONSENT_VERSIONS.terms, OLDER_VERSION].includes(input.termsVersion) &&
+    [CONSENT_VERSIONS.privacy, OLDER_VERSION].includes(input.privacyVersion)
   );
 }
 export function assertNewAccountConsent(input: any): void {

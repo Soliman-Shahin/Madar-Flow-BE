@@ -24,6 +24,11 @@ describe('AUTH.2 consent contract', () => {
     expect(() => assertNewAccountConsent(input)).toThrow('consent is required');
   });
 
+  it('accepts the version older app builds send', () => {
+    const older = { ...valid, termsVersion: '2026-09-01', privacyVersion: '2026-09-01' };
+    expect(validateNewAccountConsent(older)).toBe(true);
+  });
+
   it('accepts the current consent and persists server-controlled values', () => {
     expect(validateNewAccountConsent(valid)).toBe(true);
     const before = Date.now();
