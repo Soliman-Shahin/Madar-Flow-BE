@@ -488,6 +488,14 @@ export class SyncService {
         delete entityData[protectedField];
       if (_entityType !== 'category') {
         await assertOwnsCategory(entityData.category, userId);
+        // Same rule as the REST routes; $set updates skip it otherwise.
+        if (
+          !_isDeleted &&
+          entityData.amount !== undefined &&
+          !(Number(entityData.amount) > 0)
+        ) {
+          throw new Error('INVALID_AMOUNT');
+        }
       }
       const userObjectId = new mongoose.Types.ObjectId(userId);
       let Model: any;

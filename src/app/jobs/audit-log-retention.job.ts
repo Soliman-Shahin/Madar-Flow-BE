@@ -2,6 +2,7 @@ import { errorMessage, asError } from '../shared/errors';
 import cron, { type ScheduledTask } from 'node-cron';
 import logger from '../services/logger.service';
 import { auditLogService } from '../services/audit-log.service';
+import { AuditAction, AuditLog } from '../models/audit-log.model';
 import { jobRuns } from './job-runs';
 
 export const AUDIT_LOG_RETENTION_CRON = '0 3 * * *';
@@ -52,6 +53,23 @@ export class AuditLogRetentionJob {
     this.executing = true;
     try {
       const deleted = await auditLogService.deleteOldLogs(retentionDays);
+      // Entries written before 2026-12-26 also held what people typed in their own
+      // records. shortcut: only needed once in production, remove it afterwards.
+      await AuditLog.updateMany(
+        {
+          action: {
+            $in: [
+              AuditAction.EXPENSE_CREATED,
+              AuditAction.EXPENSE_UPDATED,
+              AuditAction.CATEGORY_CREATED,
+              AuditAction.CATEGORY_UPDATED,
+            ],
+          },
+          actorRole: { $exists: false }, // staff actions carry the role
+          changes: { $exists: true },
+        },
+        { $unset: { changes: '' } }
+      );
       logger.info('[AuditLogRetentionJob] Retention completed', {
         retentionDays,
         deleted,

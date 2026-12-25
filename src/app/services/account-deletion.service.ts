@@ -230,6 +230,11 @@ export class AccountDeletionService {
           { actorId: id },
           { $unset: { actorEmail: '', userAgent: '' } }
         ),
+        // What was written (descriptions, amounts, names) is the person's data.
+        AuditLog.updateMany(
+          { $or: [{ actorId: id }, { targetUserId: id }] },
+          { $unset: { changes: '' } }
+        ),
       ]);
       await User.deleteOne({ _id: userId });
     } catch (error: unknown) {

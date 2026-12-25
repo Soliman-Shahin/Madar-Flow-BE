@@ -135,6 +135,12 @@ const storedSchema = z.object({
   image: z.string().regex(DATA_URL_RE, 'Invalid image').max(700_000).optional(),
 });
 
+// Receipts live in the database, which is small. Past the first number a receipt is
+// kept with its thumbnail only (the phone still has the picture); past the second a
+// new one is refused. GET /stored answers with at most this many as well.
+export const MAX_STORED_PICTURES = 100;
+export const MAX_STORED_RECEIPTS = 500;
+
 const storedWriteLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   maxRequests: 60,
@@ -183,7 +189,7 @@ router.get('/stored', async (req: Request, res: Response) => {
   const docs = await StoredReceipt.find(filter)
     .select('-image')
     .sort({ updatedAt: 1 })
-    .limit(500)
+    .limit(MAX_STORED_RECEIPTS)
     .lean();
   return sendSuccess(res, docs.map(toDto), 'Receipts');
 });
@@ -208,6 +214,13 @@ router.put(
     const key = keyOf(req);
     if (!key) return sendError(res, 'Invalid receipt key', 400, 'INVALID_KEY');
     const body = req.body as z.infer<typeof storedSchema>;
+    const count = await StoredReceipt.countDocuments({ user: userId });
+    if (
+      count >= MAX_STORED_RECEIPTS &&
+      !(await StoredReceipt.exists({ user: userId, key }))
+    ) {
+      return sendError(res, 'Receipt storage is full', 403, 'RECEIPTS_FULL');
+    }
     const doc = await StoredReceipt.findOneAndUpdate(
       { user: userId, key },
       {
@@ -220,12 +233,18 @@ router.put(
           reviewed: !!body.reviewed,
           scannedAt: new Date(body.scannedAt),
           thumb: body.thumb,
-          ...(body.image ? { image: body.image } : {}),
+          ...(body.image && count < MAX_STORED_PICTURES
+            ? { image: body.image }
+            : {}),
         },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     ).lean();
-    return sendSuccess(res, { key, updatedAt: doc?.updatedAt }, 'Receipt saved');
+    return sendSuccess(
+      res,
+      { key, updatedAt: doc?.updatedAt },
+      'Receipt saved'
+    );
   }
 );
 

@@ -610,6 +610,8 @@ const uploadAvatar = async (
       file = (req as any).files[0];
     }
     if (!file) return sendError(res, 'No file uploaded', 400);
+    if (!/^image\/(jpeg|png|webp)$/.test(file.mimetype))
+      return sendError(res, 'Only JPEG, PNG or WebP pictures', 400);
 
     // Convert to Data URL for quick dev. In production, store to object storage or disk.
     const base64 = file.buffer.toString('base64');
