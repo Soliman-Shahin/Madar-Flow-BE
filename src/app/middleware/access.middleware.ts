@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { sendError } from '../shared/helper';
 import logger from '../utils/logger';
 import { User, UserRole } from '../models';
+import { effectiveRole } from '../shared/two-factor-policy';
 
 // Use ACCESS_TOKEN_SECRET from .env (must match token generation)
 const ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET;
@@ -61,7 +62,7 @@ export const verifyAccessToken = async (
 
     // Check database to ensure user is not deactivated or deleted
     const userDoc = await User.findById(payload._id)
-      .select('isActive _isDeleted role sessions')
+      .select('isActive _isDeleted role sessions twoFactorEnabled')
       .lean();
 
     if (!userDoc) {
@@ -98,7 +99,7 @@ export const verifyAccessToken = async (
     authReq.user = {
       _id: payload._id,
       email: payload.email,
-      role: userDoc.role as UserRole,
+      role: effectiveRole(userDoc) as UserRole,
     };
 
     logger.debug('JWT verified successfully for user:', payload._id);

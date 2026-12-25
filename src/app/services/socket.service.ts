@@ -4,6 +4,7 @@ import logger from './logger.service';
 import jwt from 'jsonwebtoken';
 import { corsOptions } from '../config/corsConfig';
 import { User } from '../models/user.model';
+import { effectiveRole } from '../shared/two-factor-policy';
 
 export interface RichNotification {
   id?: string;
@@ -80,7 +81,7 @@ export class SocketService {
         throw new Error('bad payload');
       }
       const doc = await User.findById(payload._id)
-        .select('isActive _isDeleted role sessions')
+        .select('isActive _isDeleted role twoFactorEnabled sessions')
         .lean();
       const now = Math.floor(Date.now() / 1000);
       const live =
@@ -92,7 +93,7 @@ export class SocketService {
             session.sessionId === payload.sid && session.expiresAt > now
         );
       if (!live) throw new Error('inactive');
-      (socket as any).user = { id: String(doc!._id), role: doc!.role };
+      (socket as any).user = { id: String(doc!._id), role: effectiveRole(doc!) };
       next();
     } catch {
       next(new Error('Authentication error: Invalid token'));

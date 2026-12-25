@@ -16,6 +16,7 @@ import { createStarterCategories } from '../services/starter-categories';
 import { declaredDevice, describeDevice } from '../utils/device.util';
 import bcrypt from 'bcryptjs';
 import { validatePassword } from '../services/password-validation.service';
+import { TwoFactorService } from '../services/two-factor.service';
 
 /** Auth responses expose the account, not storage internals (`__v`, soft-delete flag). */
 function publicAuthUser(user: any) {
@@ -170,6 +171,19 @@ const login = async (req: CustomRequest, res: Response) => {
       email,
       ip,
     });
+
+    if (user.twoFactorEnabled)
+      return sendSuccess(
+        res,
+        {
+          twoFactorRequired: true,
+          challengeToken: await TwoFactorService.createChallenge(
+            user._id,
+            'password'
+          ),
+        },
+        'Two-factor code required'
+      );
 
     const { accessToken, refreshToken } =
       await UserService.createAuthenticatedSession(

@@ -38,6 +38,7 @@ const defaultOptions: EncryptionOptions = {
   excludePaths: ['/health', '/v1/health', '/favicon.ico'],
   includePaths: [
     '/v1/user/login',
+    '/v1/user/2fa/verify',
     '/v1/user/signup',
     '/v1/user/refresh-token',
     '/v1/user/logout',

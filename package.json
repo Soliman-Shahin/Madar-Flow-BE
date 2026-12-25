@@ -13,6 +13,7 @@
     "seed:plans": "ts-node src/app/scripts/seed-plans.ts",
     "seed:admin": "ts-node src/app/scripts/seed-admin.ts",
     "seed:roles": "ts-node src/app/scripts/seed-roles.ts",
+    "reset:2fa": "ts-node src/app/scripts/reset-two-factor.ts",
     "seed:test": "ts-node src/app/scripts/seed-test-fixtures.ts",
     "postman:run": "newman run postman/collection.json -e postman/local-environment.json --ignore-redirects"
   },

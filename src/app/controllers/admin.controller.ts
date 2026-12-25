@@ -1,5 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
-import { sendSuccess } from '../shared/helper';
+import { sendError, sendSuccess } from '../shared/helper';
+import { isValidObjectId } from 'mongoose';
+import { User } from '../models';
+import { TwoFactorService } from '../services/two-factor.service';
+import { UserService } from '../services/user.service';
+import { auditLogService } from '../services/audit-log.service';
+import { AuditAction } from '../models/audit-log.model';
 import { adminService } from '../services/admin.service';
 import logger from '../services/logger.service';
 import { AuthenticatedRequest } from '../middleware/access.middleware';
@@ -162,6 +168,42 @@ export class AdminController {
         req
       );
       sendSuccess(res, user, 'User restored successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+  /**
+   * Turn two-factor off for someone locked out of it; ends their sessions.
+   * POST /v1/admin/users/:id/two-factor/reset
+   */
+  async resetTwoFactor(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const id = req.params.id as string;
+      const user = isValidObjectId(id) ? await User.findById(id) : null;
+      if (!user) {
+        sendError(res, 'User not found', 404, 'NOT_FOUND');
+        return;
+      }
+      // Your own is turned off with a code, never from here. Compared after
+      // loading: the same id can be written in another letter case.
+      if (user._id.toString() === authReq.user_id) {
+        sendError(res, 'Use your own security settings', 400, 'BAD_REQUEST');
+        return;
+      }
+      await TwoFactorService.disable(user._id);
+      await UserService.endAllAccess(user, 'two_factor_reset');
+      await auditLogService.log({
+        req: authReq,
+        action: AuditAction.TWO_FACTOR_DISABLED,
+        targetUserId: user._id.toString(),
+        success: true,
+      });
+      sendSuccess(res, { enabled: false }, 'Two-factor sign-in turned off');
     } catch (error) {
       next(error);
     }

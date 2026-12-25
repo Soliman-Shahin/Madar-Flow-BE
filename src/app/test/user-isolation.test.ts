@@ -366,6 +366,7 @@ it.each(signedIn)('%s keeps another person out', async (route) => {
       'RECEIPT_AI_UNAVAILABLE',
       'PRICES_UNAVAILABLE',
       'BILLING_NOT_CONFIGURED',
+      'TWO_FACTOR_UNAVAILABLE',
     ]).toContain(res.body?.error?.code);
 });
 

@@ -107,6 +107,8 @@ interface IUserSession {
   expiresAt: number;
   createdAt?: Date;
   lastAuthenticatedAt?: Date;
+  /** How this session was first signed in. */
+  method?: string;
   platform?: 'web' | 'android' | 'ios';
   /** Hash of the credential just replaced, accepted for a short grace window. */
   prevToken?: string;
@@ -138,6 +140,16 @@ interface UserDocument extends Document {
   sessions: IUserSession[];
   /** Opens the backups this person keeps in their own Google Drive. */
   backupKey?: string;
+  twoFactorEnabled?: boolean;
+  /** Secrets are encrypted and recovery codes hashed; never selected by default. */
+  twoFactor?: {
+    secret?: string;
+    pendingSecret?: string;
+    recoveryHashes?: string[];
+    lastStep?: number;
+    failures?: number;
+    lockedUntil?: Date;
+  };
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: Date;
   passwordResetRequestedAt?: Date;
@@ -225,6 +237,7 @@ const UserSchema = new Schema<UserDocument>(
         expiresAt: { type: Number, required: true },
         createdAt: { type: Date, default: Date.now },
         lastAuthenticatedAt: { type: Date, default: Date.now },
+        method: { type: String },
         platform: {
           type: String,
           enum: ['web', 'android', 'ios'],
@@ -239,6 +252,19 @@ const UserSchema = new Schema<UserDocument>(
       },
     ],
     backupKey: { type: String, select: false },
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactor: {
+      type: {
+        secret: String,
+        pendingSecret: String,
+        recoveryHashes: { type: [String], default: undefined },
+        lastStep: Number,
+        failures: Number,
+        lockedUntil: Date,
+      },
+      _id: false,
+      select: false,
+    },
     passwordResetTokenHash: { type: String, select: false },
     passwordResetExpiresAt: { type: Date, select: false },
     passwordResetRequestedAt: { type: Date, select: false },
@@ -286,7 +312,7 @@ UserSchema.methods.toJSON = function () {
   if (userObject.password) userObject.signupType = SignupType.Normal;
 
   // return the document except the password and sessions (these shouldn't be made available)
-  return _.omit(userObject, ['password', 'sessions']);
+  return _.omit(userObject, ['password', 'sessions', 'twoFactor']);
 };
 
 UserSchema.methods.generateAccessAuthToken = async function (

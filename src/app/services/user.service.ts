@@ -63,6 +63,10 @@ export class UserService {
       platform,
       device
     );
+    await User.updateOne(
+      { _id: user._id, 'sessions.sessionId': sessionId },
+      { $set: { 'sessions.$.method': authenticationMethod } }
+    );
     const accessToken = await this.generateAccessToken(user, sessionId);
     const occurredAt = new Date().toISOString();
 
