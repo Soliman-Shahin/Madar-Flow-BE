@@ -370,7 +370,7 @@ router.delete(
 );
 
 // Native Google Sign-In (Android/iOS) using idToken from Capacitor plugin
-router.post('/auth/google/native', async (req: Request, res: Response) => {
+router.post('/auth/google/native', loginRateLimiter, async (req: Request, res: Response) => {
   try {
     const { idToken } = req.body || {};
     if (!idToken || typeof idToken !== 'string') {
