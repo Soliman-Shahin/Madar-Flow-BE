@@ -159,8 +159,10 @@ export class BillingService {
   ): Promise<BillingResult> {
     // A cancelled subscription is still in its paid period, so it can still
     // expire or be refunded later; a plain cancel only applies to an active one.
+    const plan = await planService.getPlanBySlug(event.planSlug);
     const active = await Subscription.findOne({
       user: userId,
+      plan: plan._id,
       status:
         event.type === 'cancelled'
           ? 'active'
@@ -168,6 +170,15 @@ export class BillingService {
       paymentMethod: event.provider,
     }).sort({ startDate: -1 });
     if (!active) return { applied: false, reason: 'not_managed' };
+    // The end of an older period of the same plan (monthly replaced by yearly).
+    if (
+      event.type === 'expired' &&
+      event.periodEnd &&
+      active.endDate &&
+      active.endDate > event.periodEnd
+    ) {
+      return { applied: false, reason: 'stale' };
+    }
 
     if (event.type === 'cancelled') {
       active.status = 'cancelled';

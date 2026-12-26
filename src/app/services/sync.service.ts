@@ -479,7 +479,13 @@ export class SyncService {
 
       // Never trust ownership/identity fields from the client: `user` would let a caller
       // move an entity into another account, and a foreign `category` leaks it via populate.
-      for (const protectedField of ['user', '_id', '__v'])
+      for (const protectedField of [
+        'user',
+        '_id',
+        '__v',
+        'isStarter',
+        'isDefault',
+      ])
         delete entityData[protectedField];
       if (_entityType !== 'category') {
         await assertOwnsCategory(entityData.category, userId);
@@ -784,7 +790,8 @@ export class SyncService {
           _lastModified: new Date(),
           _version: expectedVersion + 1,
         },
-      }
+      },
+      { runValidators: true }
     );
     return result.modifiedCount === 1;
   }

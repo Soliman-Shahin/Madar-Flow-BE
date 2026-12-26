@@ -1,3 +1,4 @@
+import { withoutServerFlags } from '../shared/category-flags';
 import { Category } from '../models/category.model';
 import { Types } from 'mongoose';
 import { cacheService } from './cache.service';
@@ -15,7 +16,7 @@ export class CategoryService {
 
   static async createCategory(data: any, userId: string, req?: Request) {
     const category = new Category({
-      ...data,
+      ...withoutServerFlags(data),
       user: userId,
       _syncStatus: 'synced',
       _lastModified: new Date(),
@@ -106,7 +107,7 @@ export class CategoryService {
   ) {
     const updated = await Category.findOneAndUpdate(
       { _id: id, user: userId, _isDeleted: { $ne: true } },
-      revisionUpdate(data, { modified: new Date() }),
+      revisionUpdate(withoutServerFlags(data), { modified: new Date() }),
       { returnDocument: 'after' }
     );
     if (!updated) return null;

@@ -88,6 +88,11 @@ export const handleSyncError = (
       return;
     }
 
+    if (raw.includes('INVALID_AMOUNT')) {
+      sendError(res, 'Amount must be above zero', 400, 'SYNC_INVALID_DATA');
+      return;
+    }
+
     if (raw.includes('Category not found')) {
       sendError(res, 'Category not found', 400, 'SYNC_CATEGORY_NOT_FOUND');
       return;

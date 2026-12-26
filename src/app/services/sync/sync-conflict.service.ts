@@ -1,3 +1,4 @@
+import { withoutServerFlags } from '../../shared/category-flags';
 import { asError, errorMessage } from '../../shared/errors';
 import logger from '../logger.service';
 import { Expense } from '../../models/expense.model';
@@ -97,8 +98,15 @@ export class SyncConflictService {
           throw new Error('Merged data is required');
         resolvedData = mergedData;
       }
-      if (Model === Expense)
+      if (Model === Expense) {
         await assertOwnsCategory(resolvedData?.category, userId);
+        // Same rule as the REST routes and sync push.
+        if (
+          resolvedData?.amount !== undefined &&
+          !(Number(resolvedData.amount) > 0)
+        )
+          throw new Error('INVALID_AMOUNT');
+      }
 
       const claimed = await SyncConflict.findOneAndUpdate(
         {
@@ -135,7 +143,7 @@ export class SyncConflictService {
         _resolutionConflictId: ignoredResolutionMarker,
         _conflictData: ignoredConflictData,
         ...writableData
-      } = resolvedData || {};
+      } = withoutServerFlags(resolvedData || {});
 
       // Use Server is a conditional no-op CAS: the authoritative server data
       // is already current, so resolution must not rewrite it or advance its
@@ -168,7 +176,8 @@ export class SyncConflictService {
                     _resolutionConflictId: String(conflict._id),
                   },
                   $unset: { _conflictData: 1 },
-                }
+                },
+                { runValidators: true }
               );
       if (updateResult.matchedCount !== 1) {
         // Changed again since the conflict was found. Show the user what is there now and

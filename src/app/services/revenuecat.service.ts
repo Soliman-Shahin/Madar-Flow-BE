@@ -67,9 +67,10 @@ export class RevenueCatService {
     ) {
       return { handled: false, reason: 'unknown_user' };
     }
-    if (!(await User.exists({ _id: userId }))) {
-      return { handled: false, reason: 'unknown_user' };
-    }
+    const user = await User.findById(userId)
+      .select('plan planExpiresAt')
+      .lean();
+    if (!user) return { handled: false, reason: 'unknown_user' };
 
     // On a product change the event describes the old product; use the new one.
     const productId =
@@ -83,6 +84,16 @@ export class RevenueCatService {
         productId,
       });
       return { handled: false, reason: 'unknown_product' };
+    }
+
+    // A store downgrade starts at the next renewal: only an upgrade applies now.
+    const paidUntil = user.planExpiresAt;
+    if (
+      raw.type === 'PRODUCT_CHANGE' &&
+      (!paidUntil || paidUntil > now) &&
+      PLAN_WEIGHTS[planSlug] <= PLAN_WEIGHTS[user.plan as PlanSlug]
+    ) {
+      return { handled: false, reason: 'deferred_change' };
     }
 
     const grants = type === 'purchased' || type === 'renewed';
