@@ -203,7 +203,7 @@ describe('login lock', () => {
       clock.mockReturnValue(1e12 + minute * 60_000);
     const blocked = async () => {
       const next = jest.fn();
-      const res: any = { status: () => res, json: () => res };
+      const res: any = { status: () => res, json: () => res, once: () => res };
       await bruteForce.checkBeforeAuth()(
         { ip: '10.9.9.9', body: { email: 'late@example.test' } } as any,
         res,

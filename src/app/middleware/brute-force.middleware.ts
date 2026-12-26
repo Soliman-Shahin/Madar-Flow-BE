@@ -18,6 +18,8 @@ interface FailedAttempt {
   firstAttemptTime: number;
   lastAttemptTime: number;
   lockedUntil?: number;
+  /** Requests still being checked. */
+  pending?: number;
 }
 
 interface BruteForceConfig {
@@ -148,6 +150,21 @@ class BruteForceProtection {
             { remainingTime, type: 'email' }
           );
         }
+
+        // Attempts still being checked count too: without this, a parallel burst
+        // all passes before the first failure is recorded.
+        const pending = emailAttempt.pending ?? 0;
+        if (emailAttempt.count + pending >= this.config.maxFailedAttempts) {
+          return sendError(
+            res,
+            'Too many login attempts for this account at once. Try again in 1 second',
+            429,
+            'ACCOUNT_LOCKED',
+            { remainingTime: 1, type: 'email' }
+          );
+        }
+        emailAttempt.pending = pending + 1;
+        res.once('close', () => (emailAttempt.pending! -= 1));
       }
 
       next();
