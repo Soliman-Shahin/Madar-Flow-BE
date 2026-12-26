@@ -1,3 +1,4 @@
+import { PushDeviceService } from './push-device.service';
 import { errorMessage } from '../shared/errors';
 import { SignupType, User, UserDocument } from '../models/user.model';
 import { DevicePushToken } from '../models/device-push-token.model';
@@ -477,6 +478,27 @@ export class UserService {
     user.signupType = SignupType.Google;
     user.set('password', undefined);
     await this.endAllAccess(user, 'email_proven');
+  }
+
+  /**
+   * Pushes and live connections stop with their sign-in: `only` that one, or
+   * every one except `except`.
+   */
+  static async disconnectSignedOut(
+    userId: string,
+    { only, except }: { only?: string; except?: string }
+  ) {
+    await PushDeviceService.revokeSessions(
+      userId,
+      only ?? { $ne: except ?? null }
+    );
+    try {
+      await getSocketService().disconnectSessions(userId, (sid) =>
+        only ? sid === only : sid !== except
+      );
+    } catch {
+      // Socket.IO is not initialised in scripts and tests.
+    }
   }
 
   /** Saves the user with every way in closed: sessions, fingerprint, push and live connections. */

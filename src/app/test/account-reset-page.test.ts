@@ -25,6 +25,15 @@ describe('GET /account/reset-password (https landing for the reset e-mail)', () 
     expect(res.text).toContain('افتح مدار فلو');
   });
 
+  it('names the app package on Android, so no other app can take the token', async () => {
+    const res = await request(app)
+      .get(`/account/reset-password?token=${TOKEN}`)
+      .set('User-Agent', 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile');
+    expect(res.text).toContain(
+      `href="intent://auth/reset-password?token=${TOKEN}#Intent;scheme=madarflow;package=com.orbitmadar.madarflow;end"`
+    );
+  });
+
   it('is not cached, hides the referrer, and sends a locked-down CSP', async () => {
     const res = await request(app).get(`/account/reset-password?token=${TOKEN}`);
     expect(res.headers['cache-control']).toBe('no-store');

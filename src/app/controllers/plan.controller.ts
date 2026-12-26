@@ -3,6 +3,7 @@ import { sendSuccess, sendError } from '../shared/helper';
 import { planService } from '../services/plan.service';
 import { Plan } from '../models/plan.model';
 import { Subscription } from '../models/subscription.model';
+import { User, UserRole, canManageTargetRole } from '../models/user.model';
 import { AuthenticatedRequest } from '../middleware/access.middleware';
 import { PlanRequest } from '../middleware/permission.middleware';
 import {
@@ -10,7 +11,11 @@ import {
   AdminUpdateUserPlanBody,
   UpgradePlanBody,
 } from '../types/plan.types';
-import { NotFoundError, BadRequestError } from '../shared/errors';
+import {
+  NotFoundError,
+  BadRequestError,
+  ForbiddenError,
+} from '../shared/errors';
 import logger from '../services/logger.service';
 import { permissionCacheService } from '../services/permission-cache.service';
 import {
@@ -333,6 +338,13 @@ export class PlanController {
       const userId = req.params.userId as string;
       const { planSlug, durationDays } = req.body as AdminUpdateUserPlanBody;
       const adminId = (req as AuthenticatedRequest).user_id;
+
+      const target = await User.findById(userId).select('role').lean();
+      if (!target) throw new NotFoundError('User', userId);
+      const actorRole = (req as AuthenticatedRequest).user?.role as UserRole;
+      if (!canManageTargetRole(actorRole, target.role as UserRole)) {
+        throw new ForbiddenError('You do not have permission to modify this user');
+      }
 
       if (!planSlug || !Object.values(PlanSlug).includes(planSlug)) {
         sendError(res, 'Invalid plan slug', 400, 'VALIDATION_ERROR');

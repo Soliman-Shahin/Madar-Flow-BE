@@ -5,6 +5,14 @@ const PLACEHOLDER = 'profile.png';
 const MAX_BYTES = 250 * 1024;
 const FETCH_TIMEOUT_MS = 4000;
 
+/** The first bytes of the file match the picture type the upload claims to be. */
+export function looksLikeImage(bytes: Buffer, type: string): boolean {
+  const hex = bytes.subarray(0, 12).toString('hex');
+  if (type === 'image/jpeg') return hex.startsWith('ffd8ff');
+  if (type === 'image/png') return hex.startsWith('89504e470d0a1a0a');
+  return /^52494646.{8}57454250/.test(hex); // RIFF....WEBP
+}
+
 /** True when the user already has a picture of their own (uploaded or stored). */
 export function hasStoredAvatar(image?: string | null): boolean {
   return !!image && image !== PLACEHOLDER;

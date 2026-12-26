@@ -12,6 +12,7 @@ import {
   usesHttpOnlyRefreshCookie,
 } from '../services/refresh-cookie.service';
 import { User } from '../models';
+import { looksLikeImage } from '../utils/avatar.util';
 import { createStarterCategories } from '../services/starter-categories';
 import { declaredDevice, describeDevice } from '../utils/device.util';
 import bcrypt from 'bcryptjs';
@@ -628,6 +629,8 @@ const uploadAvatar = async (
     }
     if (!file) return sendError(res, 'No file uploaded', 400);
     if (!/^image\/(jpeg|png|webp)$/.test(file.mimetype))
+      return sendError(res, 'Only JPEG, PNG or WebP pictures', 400);
+    if (!looksLikeImage(file.buffer, file.mimetype))
       return sendError(res, 'Only JPEG, PNG or WebP pictures', 400);
 
     // Convert to Data URL for quick dev. In production, store to object storage or disk.

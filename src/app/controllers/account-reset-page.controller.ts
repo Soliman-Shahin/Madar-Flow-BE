@@ -77,7 +77,11 @@ export const showResetPasswordPage = (req: Request, res: Response) => {
     );
   }
 
-  const appLink = `madarflow://auth/reset-password?token=${encodeURIComponent(token)}`;
+  // Any app can claim madarflow://. An intent link with our package reaches only our app.
+  const query = `auth/reset-password?token=${encodeURIComponent(token)}`;
+  const appLink = /Android/i.test(req.get('user-agent') || '')
+    ? `intent://${query}#Intent;scheme=madarflow;package=com.orbitmadar.madarflow;end`
+    : `madarflow://${query}`;
   const web = webResetUrl(token);
   const webBlock = web
     ? `<a class="link" href="${escapeHtml(web)}" rel="noreferrer">Using the web dashboard? Continue here · تستخدم لوحة الويب؟ تابع من هنا</a>`

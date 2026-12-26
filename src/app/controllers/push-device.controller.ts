@@ -15,6 +15,7 @@ export const registerPushDevice = async (req: Request, res: Response) => {
       token: req.body.token,
       platform: req.body.platform,
       appVersion: req.body.appVersion,
+      sessionId: (req as AuthenticatedRequest).sessionId,
     });
     return sendSuccess(res, device, 'Push device registered');
   } catch {

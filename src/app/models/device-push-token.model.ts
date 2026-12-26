@@ -8,6 +8,8 @@ export interface DevicePushTokenDocument extends Document {
   token: string;
   platform: PushPlatform;
   appVersion?: string;
+  /** The sign-in that registered it: signing that one out ends the pushes. */
+  sessionId?: string;
   active: boolean;
   lastRegisteredAt: Date;
   lastSeenAt: Date;
@@ -28,6 +30,7 @@ const DevicePushTokenSchema = new Schema<DevicePushTokenDocument>(
       required: true,
     },
     appVersion: { type: String, trim: true, maxlength: 64 },
+    sessionId: { type: String },
     active: { type: Boolean, default: true, index: true },
     lastRegisteredAt: { type: Date, required: true, default: Date.now },
     lastSeenAt: { type: Date, required: true, default: Date.now },
