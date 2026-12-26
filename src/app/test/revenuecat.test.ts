@@ -228,6 +228,74 @@ describe('RevenueCat webhook: lifecycle', () => {
     expect(await BillingEventLog.countDocuments()).toBe(0);
   });
 
+  it('a downgrade waits, and the end of a replaced plan does not end the new one', async () => {
+    await seedPlans();
+    const { id } = await newUser('change@example.test');
+    const t = Date.now();
+    await post(rc(id, { product_id: 'premium_monthly', event_timestamp_ms: t }));
+    await post(
+      rc(id, {
+        type: 'PRODUCT_CHANGE',
+        product_id: 'premium_monthly',
+        new_product_id: 'pro_monthly',
+        event_timestamp_ms: t + 1000,
+      })
+    );
+    expect((await User.findById(id))!.plan).toBe(PlanSlug.Premium);
+
+    await post(
+      rc(id, {
+        type: 'EXPIRATION',
+        product_id: 'pro_monthly',
+        event_timestamp_ms: t + 2000,
+      })
+    );
+    expect((await User.findById(id))!.plan).toBe(PlanSlug.Premium);
+
+    // the same plan on another product: the replaced one ending changes nothing
+    await post(
+      rc(id, {
+        type: 'RENEWAL',
+        product_id: 'pro_yearly',
+        event_timestamp_ms: t + 3000,
+      })
+    );
+    await post(
+      rc(id, {
+        type: 'RENEWAL',
+        product_id: 'pro_monthly',
+        event_timestamp_ms: t + 3500,
+      })
+    );
+    await post(
+      rc(id, {
+        type: 'EXPIRATION',
+        product_id: 'pro_yearly',
+        event_timestamp_ms: t + 4000,
+      })
+    );
+    expect((await User.findById(id))!.plan).toBe(PlanSlug.Pro);
+  });
+
+  it('refunding a plan the user has left keeps the one they have', async () => {
+    await seedPlans();
+    const { id } = await newUser('left@example.test');
+    const t = Date.now();
+    await post(rc(id, { event_timestamp_ms: t }));
+    await post(rc(id, { type: 'CANCELLATION', event_timestamp_ms: t + 1000 }));
+    await post(
+      rc(id, { product_id: 'premium_monthly', event_timestamp_ms: t + 2000 })
+    );
+    await post(
+      rc(id, {
+        type: 'CANCELLATION',
+        cancel_reason: 'CUSTOMER_SUPPORT',
+        event_timestamp_ms: t + 3000,
+      })
+    );
+    expect((await User.findById(id))!.plan).toBe(PlanSlug.Premium);
+  });
+
   it('never touches a plan an admin granted', async () => {
     await seedPlans();
     const { id } = await newUser('admin-granted@example.test');
