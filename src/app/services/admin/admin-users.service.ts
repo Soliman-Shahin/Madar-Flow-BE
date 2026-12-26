@@ -14,9 +14,11 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ValidationError,
 } from '../../shared/errors';
 import { UserService } from '../user.service';
 import { Request } from 'express';
+import { Role } from '../../models/role.model';
 import { AuditAction } from '../../models/audit-log.model';
 import { safeSearchPattern, safeSortField } from '../../shared/search';
 import { auditAndNotifyStaff } from '../audit-notifier.service';
@@ -196,6 +198,28 @@ export class AdminUsersService {
       ) {
         throw new ForbiddenError(
           `You do not have permission to assign the role: ${updateData.role}`
+        );
+      }
+
+      // A made-up role gives no rights but breaks the account, so only real ones are stored.
+      if (
+        updateData.role &&
+        !Object.values(UserRole).includes(updateData.role as UserRole) &&
+        !(await Role.exists({ slug: String(updateData.role) }))
+      ) {
+        throw new ValidationError('Unknown role');
+      }
+
+      // Extra permissions are a superadmin decision; saving the same list back is fine.
+      const permissionList = (list?: string[]) => [...(list || [])].sort().join();
+      if (
+        updateData.customPermissions !== undefined &&
+        actorRole !== UserRole.SuperAdmin &&
+        permissionList(updateData.customPermissions) !==
+          permissionList(userToUpdate.customPermissions)
+      ) {
+        throw new ForbiddenError(
+          'Only a superadmin can change custom permissions'
         );
       }
 

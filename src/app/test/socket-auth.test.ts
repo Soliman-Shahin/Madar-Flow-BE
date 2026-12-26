@@ -28,7 +28,7 @@ async function userWithToken(role: string, tag: string) {
   return { user, token };
 }
 const handshake = (token?: unknown) =>
-  ({ handshake: { auth: { token } } }) as any;
+  ({ handshake: { auth: { token } }, data: {} }) as any;
 const run = (socket: any) =>
   new Promise<Error | undefined>((resolve) =>
     (service as any).authenticate(socket, (err?: Error) => resolve(err))

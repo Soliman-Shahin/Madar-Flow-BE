@@ -270,6 +270,9 @@ router.delete(
   async (req: Request, res: Response) => {
     const auth = req as AuthenticatedRequest;
     await forgetOtherDevices(auth);
+    await UserService.disconnectSignedOut(auth.user_id!, {
+      except: auth.sessionId,
+    });
     const result = await User.updateOne(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: { $ne: auth.sessionId } } } }
@@ -295,6 +298,9 @@ router.delete(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: req.params.sessionId } } }
     );
+    await UserService.disconnectSignedOut(auth.user_id!, {
+      only: String(req.params.sessionId),
+    });
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },

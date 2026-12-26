@@ -133,14 +133,17 @@ describe('pictures kept in the database', () => {
 
   it('takes a small picture as avatar, not a large file or another type', async () => {
     const a = await account();
+    const jpeg = (size: number) => {
+      const bytes = Buffer.alloc(size);
+      bytes.set([0xff, 0xd8, 0xff]);
+      return bytes;
+    };
     const send = (size: number, contentType: string) =>
       request(app)
         .post('/v1/user/me/avatar')
         .set(a.auth)
-        .attach('avatar', Buffer.alloc(size), { filename: 'a', contentType });
-    expect(
-      (await send(2 * 1024 * 1024, 'image/jpeg')).status
-    ).toBeGreaterThanOrEqual(400);
+        .attach('avatar', jpeg(size), { filename: 'a', contentType });
+    expect((await send(2 * 1024 * 1024, 'image/jpeg')).status).toBe(413);
     expect((await send(10, 'image/svg+xml')).status).toBe(400);
     expect((await User.findById(a.id))!.image ?? '').not.toContain('data:');
     expect((await send(10, 'image/jpeg')).status).toBe(200);

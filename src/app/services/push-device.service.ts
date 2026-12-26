@@ -10,6 +10,7 @@ interface RegisterDeviceInput {
   token: string;
   platform: PushPlatform;
   appVersion?: string;
+  sessionId?: string;
 }
 
 export class PushDeviceService {
@@ -42,6 +43,7 @@ export class PushDeviceService {
         token: input.token,
         platform: input.platform,
         appVersion: input.appVersion,
+        sessionId: input.sessionId,
         active: true,
         lastRegisteredAt: now,
         lastSeenAt: now,
@@ -71,6 +73,25 @@ export class PushDeviceService {
       active: record.active,
       lastRegisteredAt: record.lastRegisteredAt,
     };
+  }
+
+  /** Stops pushes for the sign-ins that `sessionId` matches. */
+  static async revokeSessions(
+    userId: string,
+    sessionId: string | { $ne: string | null }
+  ) {
+    await DevicePushToken.updateMany(
+      {
+        userId: new Types.ObjectId(userId),
+        active: true,
+        sessionId,
+      },
+      {
+        active: false,
+        invalidatedAt: new Date(),
+        invalidReason: 'signed_out',
+      }
+    );
   }
 
   static async unregister(userId: string, deviceId: string) {

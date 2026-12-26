@@ -94,9 +94,20 @@ export class SocketService {
         );
       if (!live) throw new Error('inactive');
       (socket as any).user = { id: String(doc!._id), role: effectiveRole(doc!) };
+      socket.data.sid = payload.sid;
       next();
     } catch {
       next(new Error('Authentication error: Invalid token'));
+    }
+  }
+
+  /** Drops this account's live connections whose sign-in `ends` picks. */
+  public async disconnectSessions(
+    userId: string,
+    ends: (sessionId: string) => boolean
+  ) {
+    for (const socket of await this.io.in(`user:${userId}`).fetchSockets()) {
+      if (ends(socket.data.sid)) socket.disconnect(true);
     }
   }
 

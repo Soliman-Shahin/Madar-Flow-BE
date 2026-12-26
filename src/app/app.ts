@@ -135,6 +135,10 @@ function configureExpressApp(): express.Application {
   app.use('/health', healthRoutes);
   app.use('/v1/health', healthRoutes);
 
+  app.use('/v1', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   app.use('/v1', routes);
   app.use(handleSyncError);
 

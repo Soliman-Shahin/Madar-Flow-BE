@@ -176,6 +176,9 @@ router.post(
       auth.user_id!,
       'two_factor_enabled'
     );
+    await UserService.disconnectSignedOut(auth.user_id!, {
+      except: auth.sessionId,
+    });
     await audit(req, AuditAction.TWO_FACTOR_ENABLED);
     return sendSuccess(res, { recoveryCodes });
   })

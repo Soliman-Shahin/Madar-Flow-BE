@@ -319,7 +319,7 @@ export function toAppError(error: any): AppError {
   if (error?.type === 'entity.parse.failed') {
     return new AppError('Malformed request body', 400, 'INVALID_JSON', true);
   }
-  if (error?.type === 'entity.too.large') {
+  if (error?.type === 'entity.too.large' || error?.code === 'LIMIT_FILE_SIZE') {
     return new AppError(
       'Request body too large',
       413,
