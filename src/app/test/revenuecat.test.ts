@@ -252,21 +252,45 @@ describe('RevenueCat webhook: lifecycle', () => {
     );
     expect((await User.findById(id))!.plan).toBe(PlanSlug.Premium);
 
-    // the same plan on a later period: the older period ending changes nothing
+    // the same plan on another product: the replaced one ending changes nothing
     await post(
       rc(id, {
         type: 'RENEWAL',
-        product_id: 'premium_monthly',
-        expiration_at_ms: t + 365 * DAY,
+        product_id: 'pro_yearly',
         event_timestamp_ms: t + 3000,
       })
     );
     await post(
       rc(id, {
+        type: 'RENEWAL',
+        product_id: 'pro_monthly',
+        event_timestamp_ms: t + 3500,
+      })
+    );
+    await post(
+      rc(id, {
         type: 'EXPIRATION',
-        product_id: 'premium_monthly',
-        expiration_at_ms: t + 30 * DAY,
+        product_id: 'pro_yearly',
         event_timestamp_ms: t + 4000,
+      })
+    );
+    expect((await User.findById(id))!.plan).toBe(PlanSlug.Pro);
+  });
+
+  it('refunding a plan the user has left keeps the one they have', async () => {
+    await seedPlans();
+    const { id } = await newUser('left@example.test');
+    const t = Date.now();
+    await post(rc(id, { event_timestamp_ms: t }));
+    await post(rc(id, { type: 'CANCELLATION', event_timestamp_ms: t + 1000 }));
+    await post(
+      rc(id, { product_id: 'premium_monthly', event_timestamp_ms: t + 2000 })
+    );
+    await post(
+      rc(id, {
+        type: 'CANCELLATION',
+        cancel_reason: 'CUSTOMER_SUPPORT',
+        event_timestamp_ms: t + 3000,
       })
     );
     expect((await User.findById(id))!.plan).toBe(PlanSlug.Premium);

@@ -132,3 +132,45 @@ it('refuses a merged amount that is not above zero', async () => {
     .expect(400);
   expect((await Expense.findById(row._id))!.amount).toBe(5);
 });
+
+it('does not bring a deleted category back over the limit', async () => {
+  const a = await account();
+  const max = (await planService.getPlanBySlug('free' as never)).limits
+    .maxCategories!;
+  const gone = await Category.create({
+    user: a.id,
+    ...category(),
+    _isDeleted: true,
+    _version: 2,
+  });
+  await Category.create(
+    Array.from({ length: max }, () => ({ user: a.id, ...category() }))
+  );
+  const push = await request(app)
+    .post('/v1/sync/push')
+    .set(a.auth)
+    .send({
+      entities: [
+        {
+          _entityType: 'category',
+          _id: String(gone._id),
+          _operationType: 'UPDATE',
+          _baseVersion: 1,
+          title: 'back',
+        },
+      ],
+    })
+    .expect(200);
+  await request(app)
+    .post('/v1/sync/conflicts/resolve')
+    .set(a.auth)
+    .send({
+      conflictId: push.body.data.conflicts[0].conflictId,
+      entityId: String(gone._id),
+      entityType: 'category',
+      resolution: 'merge',
+      mergedData: { _isDeleted: false },
+    })
+    .expect(403);
+  expect((await Category.findById(gone._id))!._isDeleted).toBe(true);
+});

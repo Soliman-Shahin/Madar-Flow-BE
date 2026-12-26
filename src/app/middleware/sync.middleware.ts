@@ -88,6 +88,11 @@ export const handleSyncError = (
       return;
     }
 
+    if (error?.code === 'PLAN_LIMIT_EXCEEDED') {
+      sendError(res, raw, 403, 'PLAN_LIMIT_EXCEEDED', error.details);
+      return;
+    }
+
     if (raw.includes('INVALID_AMOUNT')) {
       sendError(res, 'Amount must be above zero', 400, 'SYNC_INVALID_DATA');
       return;

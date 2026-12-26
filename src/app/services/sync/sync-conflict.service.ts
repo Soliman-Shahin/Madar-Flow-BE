@@ -1,5 +1,7 @@
+import { planService } from '../plan.service';
+import { permissionCacheService } from '../permission-cache.service';
 import { withoutServerFlags } from '../../shared/category-flags';
-import { asError, errorMessage } from '../../shared/errors';
+import { asError, errorMessage, errorCode } from '../../shared/errors';
 import logger from '../logger.service';
 import { Expense } from '../../models/expense.model';
 import { Category } from '../../models/category.model';
@@ -107,6 +109,25 @@ export class SyncConflictService {
         )
           throw new Error('INVALID_AMOUNT');
       }
+      // Bringing a deleted row back takes a place in the plan, like a new one.
+      if (
+        resolvedData?._isDeleted === false &&
+        (await Model.exists({
+          _id: entityId,
+          user: userObjectId,
+          _isDeleted: true,
+        }))
+      ) {
+        const plan = await permissionCacheService.getUserPlanContext(userId);
+        if (Model === Category)
+          await planService.checkCategoryLimit(userId, plan);
+        else
+          await planService.checkTransactionLimit(
+            userId,
+            plan,
+            resolvedData.source
+          );
+      }
 
       const claimed = await SyncConflict.findOneAndUpdate(
         {
@@ -142,6 +163,8 @@ export class SyncConflictService {
         _lastModified: ignoredLastModified,
         _resolutionConflictId: ignoredResolutionMarker,
         _conflictData: ignoredConflictData,
+        _deletedWith: ignoredDeletedWith,
+        _clientId: ignoredClientId,
         ...writableData
       } = withoutServerFlags(resolvedData || {});
 
@@ -249,6 +272,7 @@ export class SyncConflictService {
       };
     } catch (error: unknown) {
       logger.error('❌ [SYNC] Conflict resolution error:', asError(error));
+      if (errorCode(error) === 'PLAN_LIMIT_EXCEEDED') throw error;
       throw new Error(`Failed to resolve conflict: ${errorMessage(error)}`);
     }
   }
