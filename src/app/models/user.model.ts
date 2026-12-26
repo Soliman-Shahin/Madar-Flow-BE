@@ -109,6 +109,7 @@ interface IUserSession {
   lastAuthenticatedAt?: Date;
   /** How this session was first signed in. */
   method?: string;
+  biometricDeviceId?: string;
   platform?: 'web' | 'android' | 'ios';
   /** Hash of the credential just replaced, accepted for a short grace window. */
   prevToken?: string;
@@ -245,6 +246,8 @@ const UserSchema = new Schema<UserDocument>(
         createdAt: { type: Date, default: Date.now },
         lastAuthenticatedAt: { type: Date, default: Date.now },
         method: { type: String },
+        // The fingerprint made or used by this session, so remote sign-out can spare the current one
+        biometricDeviceId: { type: String },
         platform: {
           type: String,
           enum: ['web', 'android', 'ios'],

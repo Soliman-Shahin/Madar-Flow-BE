@@ -27,6 +27,7 @@ import {
   revokeCurrentBiometric,
 } from '../controllers';
 import { UserService } from '../services/user.service';
+import { BiometricCredentialService } from '../services/biometric-credential.service';
 import { TwoFactorService } from '../services/two-factor.service';
 import { normalizeEmail } from '../shared/email';
 import {
@@ -247,17 +248,32 @@ router.get(
     return res.json({ success: true, data: { sessions } });
   }
 );
+/**
+ * Signing a device out remotely is what a lost phone gets: it may not skip the code
+ * or come back with its fingerprint. Neither is tied to one session (a signed-out
+ * phone still holds both), so every phone but this one loses them.
+ */
+async function forgetOtherDevices(auth: AuthenticatedRequest) {
+  const user = await User.findById(auth.user_id).select('sessions').lean();
+  const current = user?.sessions.find((s) => s.sessionId === auth.sessionId);
+  await TwoFactorService.forgetDevices(auth.user_id!);
+  await BiometricCredentialService.revokeAllForUser(
+    auth.user_id!,
+    'remote_sign_out',
+    current?.biometricDeviceId
+  );
+}
+
 router.delete(
   '/sessions/others',
   verifyAccessToken,
   async (req: Request, res: Response) => {
     const auth = req as AuthenticatedRequest;
+    await forgetOtherDevices(auth);
     const result = await User.updateOne(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: { $ne: auth.sessionId } } } }
     );
-    // Signing a device out remotely is what a lost phone gets: no skipping the code after.
-    await TwoFactorService.forgetDevices(auth.user_id!);
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },
@@ -274,12 +290,11 @@ router.delete(
         .status(400)
         .json({ success: false, message: 'Current session must use logout' });
     }
+    await forgetOtherDevices(auth);
     const result = await User.updateOne(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: req.params.sessionId } } }
     );
-    // A trust token is not tied to a session, so all phones are asked again.
-    await TwoFactorService.forgetDevices(auth.user_id!);
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },

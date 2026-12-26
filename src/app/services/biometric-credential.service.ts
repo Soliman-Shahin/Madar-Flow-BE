@@ -44,9 +44,17 @@ export class BiometricCredentialService {
       { $set: { revokedAt: new Date(), revokedReason: 'user_revoked' } }
     );
   }
-  static revokeAllForUser(userId: string, reason: string) {
+  static revokeAllForUser(
+    userId: string,
+    reason: string,
+    keepDeviceId?: string
+  ) {
     return BiometricCredential.updateMany(
-      { userId: new Types.ObjectId(userId), revokedAt: { $exists: false } },
+      {
+        userId: new Types.ObjectId(userId),
+        revokedAt: { $exists: false },
+        ...(keepDeviceId ? { deviceId: { $ne: keepDeviceId } } : {}),
+      },
       { $set: { revokedAt: new Date(), revokedReason: reason } }
     );
   }
