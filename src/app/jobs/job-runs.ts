@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import logger from '../services/logger.service';
 import { JobTick } from '../models/job-tick.model';
 
@@ -99,6 +100,7 @@ class JobRunRegistry {
     const state = this.ensure(name);
     if (!state.running) return;
     state.failedThisRun = true;
+    Sentry.captureException(error);
     state.lastError = errorMessage(error);
   }
 
@@ -117,6 +119,7 @@ class JobRunRegistry {
       state.status = 'failed';
       state.failures += 1;
       state.lastError = errorMessage(error);
+      Sentry.captureException(error);
       logger.error(`[JobRuns] ${name} could not claim its tick`, error as Error);
       return undefined;
     }
@@ -140,6 +143,7 @@ class JobRunRegistry {
       state.status = 'failed';
       state.failures += 1;
       state.lastError = errorMessage(error);
+      Sentry.captureException(error);
       logger.error(`[JobRuns] ${name} failed`, error as Error);
       return undefined;
     } finally {
