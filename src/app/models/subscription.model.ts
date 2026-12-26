@@ -30,6 +30,8 @@ export interface ISubscription extends Document {
   paymentMethod?: string;
   /** External payment reference (e.g., Stripe charge ID) */
   paymentRef?: string;
+  /** Store product behind this subscription, when a provider created it. */
+  productId?: string;
   /** Admin note (e.g., "Granted manually by admin X") */
   adminNote?: string;
   createdAt?: Date;
@@ -60,6 +62,7 @@ const SubscriptionSchema = new Schema<ISubscription>(
     trialEndsAt: { type: Date, default: null },
     paymentMethod: { type: String, trim: true },
     paymentRef: { type: String, trim: true },
+    productId: { type: String, trim: true },
     adminNote: { type: String, trim: true },
   },
   { timestamps: true }

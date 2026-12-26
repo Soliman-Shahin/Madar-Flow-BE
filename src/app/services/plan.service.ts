@@ -363,10 +363,21 @@ export class PlanService {
     };
   }
 
+  /**
+   * Recorded this month by the server's clock. The transaction's own date is the person's choice,
+   * so counting it let a back-dated row pass the limit. Rows older than the field use createdAt.
+   */
+  private recordedThisMonth() {
+    const { start, end } = this.monthBounds();
+    const range = { $gte: start, $lt: end };
+    return [
+      { _serverRecordedAt: range },
+      { _serverRecordedAt: { $exists: false }, createdAt: range },
+    ];
+  }
+
   /** Manual transactions this month (automatic ones have their own allowance). */
   private async getTransactionsThisMonth(userId: string): Promise<number> {
-    const { start, end } = this.monthBounds();
-
     // The models store the owner in `user` (not `userId`), and soft-deleted
     // rows must not count against the plan. A row with no `source` predates
     // automatic capture and is manual, so `$nin` keeps counting it.
@@ -374,18 +385,17 @@ export class PlanService {
       user: userId,
       _isDeleted: { $ne: true },
       source: { $nin: AUTO_CAPTURE_SOURCES },
-      date: { $gte: start, $lt: end },
+      $or: this.recordedThisMonth(),
     });
   }
 
   /** Automatically captured (notification / SMS) transactions this month. */
   private async getAutoCapturedThisMonth(userId: string): Promise<number> {
-    const { start, end } = this.monthBounds();
     return Expense.countDocuments({
       user: userId,
       _isDeleted: { $ne: true },
       source: { $in: AUTO_CAPTURE_SOURCES },
-      date: { $gte: start, $lt: end },
+      $or: this.recordedThisMonth(),
     });
   }
 

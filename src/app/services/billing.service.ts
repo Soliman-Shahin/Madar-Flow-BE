@@ -24,6 +24,7 @@ export interface BillingEvent {
   eventId: string;
   userId: string;
   planSlug: PlanSlug;
+  productId?: string;
   type: BillingEventType;
   /** When the provider says it happened. */
   occurredAt: Date;
@@ -36,6 +37,12 @@ export type BillingResult =
   | { applied: false; reason: 'duplicate' | 'stale' | 'not_managed' };
 
 const DUPLICATE_KEY = 11000;
+
+/** `pro:monthly` and `pro` name the same product; an unknown id matches any. */
+function sameProduct(a?: string, b?: string): boolean {
+  if (!a || !b) return true;
+  return a === b || a === b.split(':')[0] || b === a.split(':')[0];
+}
 
 export class BillingService {
   async applyEvent(
@@ -123,6 +130,7 @@ export class BillingService {
       // Renewal of the same subscription: extend it.
       active.endDate = event.periodEnd!;
       active.paymentRef = event.eventId;
+      active.productId = event.productId;
       await active.save();
     } else {
       await Subscription.updateMany(
@@ -137,6 +145,7 @@ export class BillingService {
         endDate: event.periodEnd!,
         paymentMethod: event.provider,
         paymentRef: event.eventId,
+        productId: event.productId,
       });
     }
     logger.info('Billing: plan granted', {
@@ -159,8 +168,10 @@ export class BillingService {
   ): Promise<BillingResult> {
     // A cancelled subscription is still in its paid period, so it can still
     // expire or be refunded later; a plain cancel only applies to an active one.
+    const plan = await planService.getPlanBySlug(event.planSlug);
     const active = await Subscription.findOne({
       user: userId,
+      plan: plan._id,
       status:
         event.type === 'cancelled'
           ? 'active'
@@ -168,6 +179,13 @@ export class BillingService {
       paymentMethod: event.provider,
     }).sort({ startDate: -1 });
     if (!active) return { applied: false, reason: 'not_managed' };
+    // The end of a product that another one replaced (monthly by yearly).
+    if (
+      event.type === 'expired' &&
+      !sameProduct(active.productId, event.productId)
+    ) {
+      return { applied: false, reason: 'stale' };
+    }
 
     if (event.type === 'cancelled') {
       active.status = 'cancelled';
@@ -181,9 +199,20 @@ export class BillingService {
 
     const user = await User.findById(userId);
     if (!user) throw new NotFoundError('User', String(userId));
-    user.plan = PlanSlug.Free;
-    user.planExpiresAt = null;
-    await user.save();
+    // An old row (a cancelled plan the user has since left) ends by itself: what
+    // they have now, from the store or from an admin, stays.
+    const replaced =
+      user.plan !== event.planSlug ||
+      (await Subscription.exists({
+        user: userId,
+        status: 'active',
+        _id: { $ne: active._id },
+      }));
+    if (!replaced) {
+      user.plan = PlanSlug.Free;
+      user.planExpiresAt = null;
+      await user.save();
+    }
 
     active.status = event.type === 'refunded' ? 'cancelled' : 'expired';
     active.endDate = event.occurredAt;
