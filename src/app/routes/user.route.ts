@@ -269,11 +269,11 @@ router.delete(
   verifyAccessToken,
   async (req: Request, res: Response) => {
     const auth = req as AuthenticatedRequest;
+    await forgetOtherDevices(auth);
     const result = await User.updateOne(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: { $ne: auth.sessionId } } } }
     );
-    await forgetOtherDevices(auth);
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },
@@ -290,11 +290,11 @@ router.delete(
         .status(400)
         .json({ success: false, message: 'Current session must use logout' });
     }
+    await forgetOtherDevices(auth);
     const result = await User.updateOne(
       { _id: auth.user_id },
       { $pull: { sessions: { sessionId: req.params.sessionId } } }
     );
-    await forgetOtherDevices(auth);
     return res.json({
       success: true,
       data: { revoked: result.modifiedCount > 0 },
