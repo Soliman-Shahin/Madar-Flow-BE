@@ -3,6 +3,7 @@ import {
   showPrivacyPage,
   showTermsPage,
 } from '../controllers/legal-page.controller';
+import { showAssetLinks } from '../controllers/asset-links.controller';
 
 /**
  * Public Privacy Policy / Terms pages (plain HTML, GET only, no credentials). Mounted before the
@@ -20,5 +21,7 @@ const safe =
 
 router.get('/privacy', safe(showPrivacyPage));
 router.get('/terms', safe(showTermsPage));
+// Android App Links proof: it lets the reset e-mail link open the app directly.
+router.get('/.well-known/assetlinks.json', showAssetLinks);
 
 export default router;
