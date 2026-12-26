@@ -19,6 +19,7 @@ const ACCESS = {
     'POST /account/delete/confirm',
     'GET /privacy',
     'GET /terms',
+    'GET /.well-known/assetlinks.json',
     'GET /health',
     'GET /health/detailed',
     'GET /health/ready',
