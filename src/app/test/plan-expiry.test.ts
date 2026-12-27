@@ -89,6 +89,19 @@ describe('PUT /v1/admin/users/:id/plan with the plan the user already has', () =
     ).toBe(1);
   });
 
+  it('refuses days that would give a plan already over', async () => {
+    const admin = await account({ role: UserRole.SuperAdmin });
+    const { id } = await account();
+    for (const durationDays of [0, -30, 1.5, 100000, '30']) {
+      await request(app)
+        .put(`/v1/admin/users/${id}/plan`)
+        .set('Authorization', `Bearer ${admin.token}`)
+        .send({ planSlug: PlanSlug.Premium, durationDays })
+        .expect(400);
+    }
+    expect((await User.findById(id))!.plan).not.toBe(PlanSlug.Premium);
+  });
+
   it('changes nothing for Free on Free', async () => {
     const { id } = await account();
     await planService.assignPlan(id, PlanSlug.Free, null);
