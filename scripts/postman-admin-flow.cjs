@@ -122,12 +122,13 @@ module.exports = function build(h) {
   for (const [k, v] of Object.entries(flow)) v.token = tokenFor[k] || 'adminToken';
 
   // Moderator-level routes run as the moderator to prove the lower bound.
-  for (const k of ['GET /admin/stats', 'GET /admin/health', 'GET /admin/health/jobs', 'GET /admin/users', 'GET /admin/categories', 'GET /admin/expenses', 'GET /admin/sync/operations', 'GET /admin/sync/trend', 'GET /admin/sync/conflicts', 'GET /admin/analytics', 'GET /admin/analytics/engagement', 'GET /admin/analytics/funnel']) flow[k].token = 'modToken';
+  for (const k of ['GET /admin/stats', 'GET /admin/health', 'GET /admin/health/jobs', 'GET /admin/users', 'GET /admin/categories', 'GET /admin/sync/operations', 'GET /admin/sync/trend', 'GET /admin/sync/conflicts', 'GET /admin/analytics', 'GET /admin/analytics/engagement', 'GET /admin/analytics/funnel']) flow[k].token = 'modToken';
 
   const NEG = (role, label, method, path, raw) => forbidden(`NEGATIVE ${label} -> 403`, method, path, role, raw);
   const rbac = [
     NEG('userToken', 'Consumer cannot list admin users', 'GET', '/admin/users'),
     NEG('userToken', 'Consumer cannot read admin stats', 'GET', '/admin/stats'),
+    NEG('modToken', 'Moderator cannot read transactions', 'GET', '/admin/expenses'),
     NEG('modToken', 'Moderator cannot create users', 'POST', '/admin/users', '{"email":"x@madarflow.test","password":"x"}'),
     NEG('modToken', 'Moderator cannot assign plans', 'PUT', '/admin/users/{{userId}}/plan', '{"planSlug":"pro"}'),
     NEG('modToken', 'Moderator cannot read audit logs', 'GET', '/audit-logs'),
