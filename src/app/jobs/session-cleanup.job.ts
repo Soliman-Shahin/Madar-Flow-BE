@@ -6,6 +6,7 @@ import {
   type SessionCleanupResult,
 } from '../services/session-cleanup.service';
 import { jobRuns } from './job-runs';
+import { AccountDeletionService } from '../services/account-deletion.service';
 
 export const SESSION_CLEANUP_CRON = '30 2 * * *';
 const JOB_NAME = 'sessionCleanup';
@@ -42,6 +43,7 @@ export class SessionCleanupJob {
       const result =
         await SessionCleanupService.cleanupExpiredSessions(referenceTime);
       logger.info('[SessionCleanupJob] Cleanup completed', result);
+      await AccountDeletionService.finishPending();
       return result;
     } catch (error: unknown) {
       jobRuns.fail(JOB_NAME, error);

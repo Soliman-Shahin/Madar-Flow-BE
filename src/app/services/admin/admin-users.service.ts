@@ -349,6 +349,9 @@ export class AdminUsersService {
         );
       }
 
+      if (user.purgeStartedAt)
+        throw new ForbiddenError('This account is being permanently deleted');
+
       user._isDeleted = false;
       await user.save();
 

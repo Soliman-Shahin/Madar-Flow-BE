@@ -163,6 +163,7 @@ interface UserDocument extends Document {
   passwordResetRequestedAt?: Date;
   accountDeletionTokenHash?: string;
   accountDeletionExpiresAt?: Date;
+  purgeStartedAt?: Date;
   isActive?: boolean;
   _isDeleted?: boolean;
   // ── Subscription / Plan ────────────────────────────────────────────────────
@@ -292,6 +293,8 @@ const UserSchema = new Schema<UserDocument>(
     passwordResetRequestedAt: { type: Date, select: false },
     accountDeletionTokenHash: { type: String, select: false },
     accountDeletionExpiresAt: { type: Date, select: false },
+    // set when permanent deletion starts, so a half-finished one is picked up again
+    purgeStartedAt: { type: Date },
     isActive: { type: Boolean, default: true },
     _isDeleted: { type: Boolean, default: false },
     // ── Subscription / Plan Fields ─────────────────────────────────────────
