@@ -351,6 +351,16 @@ export class PlanController {
         return;
       }
 
+      // 0 or less would hand out a plan that has already ended; no value means the default
+      if (
+        planSlug !== PlanSlug.Free &&
+        durationDays != null &&
+        !(Number.isInteger(durationDays) && durationDays >= 1 && durationDays <= 36500)
+      ) {
+        sendError(res, 'durationDays must be a whole number from 1 to 36500', 400, 'VALIDATION_ERROR');
+        return;
+      }
+
       const updatedUser = await planService.assignPlan(
         userId,
         planSlug,
