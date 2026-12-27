@@ -1,3 +1,4 @@
+import { seesFinancialData } from '../shared/staff-privacy';
 import { Request, Response, NextFunction } from 'express';
 import { sendError, sendSuccess } from '../shared/helper';
 import { isValidObjectId } from 'mongoose';
@@ -30,6 +31,7 @@ export class AdminController {
     try {
       logger.info('Admin pulling system stats');
       const stats = await adminService.getSystemStats();
+      if (!seesFinancialData(req)) stats.recentExpenses = [];
       sendSuccess(res, stats, 'System statistics retrieved successfully');
     } catch (error) {
       next(error);
@@ -97,6 +99,10 @@ export class AdminController {
   ): Promise<void> {
     try {
       const user = await adminService.getUserById(req.params.id as string);
+      if (!seesFinancialData(req)) {
+        delete (user.stats as { totalSpent?: number }).totalSpent;
+        delete (user.stats as { totalIncome?: number }).totalIncome;
+      }
       sendSuccess(res, user, 'User retrieved successfully');
     } catch (error) {
       next(error);
@@ -252,6 +258,8 @@ export class AdminController {
       const category = await adminService.getCategoryById(
         req.params.id as string
       );
+      const totals = (category as { stats?: { totalSpent?: number } }).stats;
+      if (totals && !seesFinancialData(req)) delete totals.totalSpent;
       sendSuccess(res, category, 'Category retrieved successfully');
     } catch (error) {
       next(error);
@@ -491,6 +499,9 @@ export class AdminController {
         sortField,
         sortOrder
       );
+      if (!seesFinancialData(req))
+        for (const row of result.data as unknown as Record<string, unknown>[])
+          delete row.data;
       sendSuccess(res, result, 'Sync operations retrieved successfully');
     } catch (error) {
       next(error);
@@ -537,6 +548,11 @@ export class AdminController {
         sortField,
         sortOrder
       );
+      if (!seesFinancialData(req))
+        for (const row of result.data as unknown as Record<string, unknown>[])
+          ['localData', 'serverData', 'mergedData'].forEach(
+            (f) => delete row[f]
+          );
       sendSuccess(res, result, 'Sync conflicts retrieved successfully');
     } catch (error) {
       next(error);

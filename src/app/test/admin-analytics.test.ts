@@ -470,9 +470,9 @@ describe('Admin analytics HTTP boundary', () => {
       expect((await get(`/v1/admin/analytics?${query}`)).status).toBe(400);
     for (const query of [
       'kind=invalid',
-      'kind=expenses&page=0',
-      'kind=expenses&page=1.5',
-      'kind=expenses&day=2026-02-30',
+      'kind=newUsers&page=0',
+      'kind=newUsers&page=1.5',
+      'kind=newUsers&day=2026-02-30',
     ])
       expect((await get(`/v1/admin/analytics/records?${query}`)).status).toBe(
         400

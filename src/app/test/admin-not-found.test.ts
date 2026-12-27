@@ -16,7 +16,7 @@ describe('admin detail endpoints for unknown ids', () => {
     'GET /v1/admin/%s/:id answers 404, not 500',
     async (resource) => {
       const token = await staffToken(
-        UserRole.Moderator,
+        UserRole.Admin,
         `nf-${resource}@example.test`
       );
       const res = await request(app)

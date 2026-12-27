@@ -184,10 +184,15 @@ router.get(
   requireAnalyticsPlanAccess,
   adminAnalyticsController.overview
 );
+// the list of records shows what people wrote; the other kinds are accounts and counts
+const requireRecordAccess = (req: Request, res: Response, next: NextFunction) =>
+  req.query.kind === 'expenses' ? requireAdmin(req, res, next) : next();
+
 router.get(
   '/analytics/records',
   requireModerator,
   requireAnalyticsPlanAccess,
+  requireRecordAccess,
   adminAnalyticsController.records
 );
 router.get(
@@ -209,12 +214,12 @@ router.get(
 // ==================== EXPENSES (Moderator: Read, Admin: Write) ====================
 router.get(
   '/expenses',
-  requireModerator,
+  requireAdmin,
   adminController.getExpenses.bind(adminController)
 );
 router.get(
   '/expenses/:id',
-  requireModerator,
+  requireAdmin,
   adminController.getExpenseById.bind(adminController)
 );
 router.delete(
