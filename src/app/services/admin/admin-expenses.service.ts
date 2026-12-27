@@ -101,7 +101,7 @@ export class AdminExpensesService {
         action: AuditAction.EXPENSE_DELETED,
         notification: {
           title: 'Expense Deleted',
-          message: `An expense of ${expense.amount} was deleted.`,
+          message: `An expense was deleted.`,
           type: 'warn',
         },
         targetResourceType: 'Expense',
@@ -132,7 +132,7 @@ export class AdminExpensesService {
         action: AuditAction.EXPENSE_RESTORED,
         notification: {
           title: 'Expense Restored',
-          message: `An expense of ${expense.amount} was restored.`,
+          message: `An expense was restored.`,
           type: 'success',
         },
         targetResourceType: 'Expense',
