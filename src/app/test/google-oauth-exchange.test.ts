@@ -47,6 +47,7 @@ describe('browser Google OAuth opaque exchange', () => {
     const value = await createExchange();
     const first = await request(app)
       .post('/v1/user/auth/google/exchange')
+      .set('Cookie', `mf_google_code=${value}`)
       .send({ code: value });
     expect(first.status).toBe(200);
     expect(first.body.data.tokens.accessToken).toBeTruthy();
@@ -59,6 +60,7 @@ describe('browser Google OAuth opaque exchange', () => {
 
     const replay = await request(app)
       .post('/v1/user/auth/google/exchange')
+      .set('Cookie', `mf_google_code=${value}`)
       .send({ code: value });
     expect(replay.status).toBe(400);
     expect(replay.body.message).toBe('Invalid or expired exchange code');
@@ -79,6 +81,7 @@ describe('browser Google OAuth opaque exchange', () => {
       (
         await request(app)
           .post('/v1/user/auth/google/exchange')
+          .set('Cookie', `mf_google_code=${expired}`)
           .send({ code: expired })
       ).status
     ).toBe(400);
@@ -92,6 +95,7 @@ describe('browser Google OAuth opaque exchange', () => {
       (
         await request(app)
           .post('/v1/user/auth/google/exchange')
+          .set('Cookie', `mf_google_code=${wrongPurpose}`)
           .send({ code: wrongPurpose })
       ).status
     ).toBe(400);
@@ -101,7 +105,10 @@ describe('browser Google OAuth opaque exchange', () => {
     const value = await createExchange();
     const responses = await Promise.all(
       [1, 2].map(() =>
-        request(app).post('/v1/user/auth/google/exchange').send({ code: value })
+        request(app)
+          .post('/v1/user/auth/google/exchange')
+          .set('Cookie', `mf_google_code=${value}`)
+          .send({ code: value })
       )
     );
     expect(
@@ -118,9 +125,11 @@ describe('browser Google OAuth opaque exchange', () => {
     const secondCode = await createExchange();
     const first = await request(app)
       .post('/v1/user/auth/google/exchange')
+      .set('Cookie', `mf_google_code=${firstCode}`)
       .send({ code: firstCode });
     const second = await request(app)
       .post('/v1/user/auth/google/exchange')
+      .set('Cookie', `mf_google_code=${secondCode}`)
       .send({ code: secondCode });
 
     expect(first.status).toBe(200);
@@ -129,6 +138,27 @@ describe('browser Google OAuth opaque exchange', () => {
     expect(dispatch.mock.calls[0][0].dedupeKey).not.toBe(
       dispatch.mock.calls[1][0].dedupeKey
     );
+  });
+
+  it('refuses a good code from a browser that did not start the sign-in', async () => {
+    const value = await createExchange();
+    const other = await request(app)
+      .post('/v1/user/auth/google/exchange')
+      .send({ code: value });
+    expect(other.status).toBe(400);
+  });
+
+  it('accepts a Google answer only with the state it sent this browser', async () => {
+    const start = await request(app).get('/v1/user/google');
+    const state = new URL(start.headers.location).searchParams.get('state');
+    expect(state).toMatch(/^[a-f0-9]{64}$/);
+    expect(String(start.headers['set-cookie'])).toContain(
+      `mf_google_state=${state}`
+    );
+    const forged = await request(app).get(
+      `/v1/user/auth/google/callback?code=someone-elses&state=${state}`
+    );
+    expect(forged.headers.location).toContain('/auth/login?error=oauth_failed');
   });
 
   it('callback alone does not dispatch a login event', async () => {

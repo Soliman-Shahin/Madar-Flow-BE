@@ -4,6 +4,7 @@ import { UserRole } from '../models';
 import { auditLogService } from './audit-log.service';
 import { getSocketService } from './socket.service';
 import logger from './logger.service';
+import { redactSensitive } from '../shared/redact';
 
 export interface AuditNotifyParams {
   req?: Request;
@@ -70,7 +71,8 @@ export async function auditAndNotifyStaff(
         id: params.targetResourceId,
         name: params.targetResourceType,
       },
-      changes: params.changes,
+      // the request body can hold a password; the audit log redacts it too
+      changes: redactSensitive(params.changes),
       auditLogId,
     });
   } catch (err) {

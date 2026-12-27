@@ -539,6 +539,8 @@ const updateMe = async (
     // Server-side validation: never trust the client forms.
     const bad = (msg: string) => sendError(res, msg, 400, 'VALIDATION_ERROR');
     const up = updatePayload as Record<string, unknown>;
+    // Pictures come in through /me/avatar, which checks the file; here one can only be removed.
+    if (up.image !== null && up.image !== '') delete up.image;
     if (up.username !== undefined) {
       const name = typeof up.username === 'string' ? up.username.trim() : '';
       if (name.length < 2 || name.length > 50) {
