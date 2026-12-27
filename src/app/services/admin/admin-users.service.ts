@@ -17,6 +17,7 @@ import {
   ValidationError,
 } from '../../shared/errors';
 import { UserService } from '../user.service';
+import { getSocketService } from '../socket.service';
 import { Request } from 'express';
 import { Role } from '../../models/role.model';
 import { AuditAction } from '../../models/audit-log.model';
@@ -243,8 +244,20 @@ export class AdminUsersService {
         }
       }
 
+      const previousRole = userToUpdate.role;
       Object.assign(userToUpdate, safeUpdate);
       await userToUpdate.save();
+
+      if (safeUpdate.isActive === false || safeUpdate._isDeleted === true) {
+        await UserService.disconnectSignedOut(userId, {});
+      } else if (userToUpdate.role !== previousRole) {
+        // rooms are joined by role when a socket connects
+        try {
+          getSocketService().disconnectUser(userId);
+        } catch {
+          // Socket.IO is not initialised in scripts and tests.
+        }
+      }
 
       if (safeUpdate.role || safeUpdate.plan || safeUpdate.customPermissions) {
         permissionCacheService.invalidateUser(userId);
@@ -289,6 +302,7 @@ export class AdminUsersService {
 
       user._isDeleted = true;
       await user.save();
+      await UserService.disconnectSignedOut(user._id.toString(), {});
 
       const removal = { $set: { _isDeleted: true, _deletedWith: user._id } };
       await Expense.updateMany(

@@ -307,12 +307,28 @@ router.delete(
     });
   }
 );
+const GOOGLE_STATE_COOKIE = 'mf_google_state';
+const GOOGLE_CODE_COOKIE = 'mf_google_code';
+// the web app may be on another site, like the refresh cookie
+const googleCodeCookie = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite:
+    process.env.NODE_ENV === 'production'
+      ? ('none' as const)
+      : ('lax' as const),
+  maxAge: GOOGLE_OAUTH_EXCHANGE_TTL_SECONDS * 1000,
+});
+
 router.post(
   '/auth/google/exchange',
   strictAuthRateLimiter,
   async (req: Request, res: Response) => {
     const code = typeof req.body?.code === 'string' ? req.body.code : '';
-    if (!/^[a-f0-9]{64}$/.test(code)) {
+    if (
+      !/^[a-f0-9]{64}$/.test(code) ||
+      req.cookies?.[GOOGLE_CODE_COOKIE] !== code
+    ) {
       return res
         .status(400)
         .json({ success: false, message: 'Invalid or expired exchange code' });
@@ -372,6 +388,7 @@ router.post(
 
     const cookieAuth = asksForCookieTransport(req);
     if (cookieAuth) setRefreshCookie(req, res, refreshToken);
+    res.clearCookie(GOOGLE_CODE_COOKIE, googleCodeCookie());
 
     return res.status(200).json({
       success: true,
@@ -578,15 +595,11 @@ router.post('/auth/google/native', loginRateLimiter, async (req: Request, res: R
       'Authentication successful'
     );
   } catch (err: unknown) {
-    const error = err as Error;
-    logger.error('Google authentication failed');
+    logger.error('Google authentication failed', err as Error);
 
     return res.status(500).json({
       success: false,
-      error: {
-        message: 'Authentication processing error',
-        details: error.message,
-      },
+      error: { message: 'Authentication processing error' },
     });
   }
 });
@@ -639,16 +652,31 @@ router.get(
         sameSite: 'lax',
         maxAge: 10 * 60 * 1000,
       });
-    next();
-  },
-  passport.authenticate('google', {
-    scope: ['profile', 'email'],
-    session: false,
-  })
+    // `state` ties Google's answer to the browser that asked: see the callback
+    const state = crypto.randomBytes(32).toString('hex');
+    res.cookie(GOOGLE_STATE_COOKIE, state, {
+      httpOnly: true,
+      sameSite: 'lax',
+      maxAge: 10 * 60 * 1000,
+    });
+    passport.authenticate('google', {
+      scope: ['profile', 'email'],
+      session: false,
+      state,
+    })(req, res, next);
+  }
 );
 
 router.get(
   '/auth/google/callback',
+  (req: Request, res: Response, next) => {
+    const state = req.query.state;
+    if (typeof state === 'string' && state === req.cookies?.[GOOGLE_STATE_COOKIE])
+      return next();
+    return res.redirect(
+      `${process.env.FRONTEND_URL || 'http://localhost:4400'}/auth/login?error=oauth_failed`
+    );
+  },
   passport.authenticate('google', { failureRedirect: '/', session: false }),
   async (req: Request, res: Response) => {
     try {
@@ -681,6 +709,10 @@ router.get(
           Date.now() + GOOGLE_OAUTH_EXCHANGE_TTL_SECONDS * 1000
         ),
       });
+
+      // Only this browser may trade the code; a link carrying it signs nobody else in.
+      res.cookie(GOOGLE_CODE_COOKIE, code, googleCodeCookie());
+      res.clearCookie(GOOGLE_STATE_COOKIE);
 
       // Redirect to frontend with payload in URL
       const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:4400';
