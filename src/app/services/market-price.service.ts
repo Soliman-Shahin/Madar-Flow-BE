@@ -36,6 +36,8 @@ export interface MarketSnapshot {
   sources: { gold: string; fx: string };
   /** True when the sources failed and an older snapshot is served. */
   stale: boolean;
+  /** The day the exchange rates are of, when a past day was asked for and found. */
+  ratesDate?: string;
 }
 
 type FetchLike = (url: string, init?: { signal?: AbortSignal }) => Promise<{
@@ -61,10 +63,29 @@ const FAWAZ = [
   'https://latest.currency-api.pages.dev/v1/currencies/usd.json',
 ];
 
+const fawazOn = (day: string) => [
+  `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${day}/v1/currencies/usd.json`,
+  `https://${day}.currency-api.pages.dev/v1/currencies/usd.json`,
+];
+const MAX_DAYS_KEPT = 366;
+
 const finitePositive = (n: unknown): n is number =>
   typeof n === 'number' && Number.isFinite(n) && n > 0;
 
+function readFawaz(data: any): { usdPer: Record<string, number>; xau?: number } {
+  const table = data?.usd as Record<string, unknown> | undefined;
+  if (!table) throw new Error('no table');
+  const usdPer: Record<string, number> = { USD: 1 };
+  for (const code of MARKET_CURRENCIES) {
+    const v = table[code.toLowerCase()];
+    if (finitePositive(v)) usdPer[code] = v;
+  }
+  if (!usdPer.EGP && !usdPer.EUR) throw new Error('table looks empty');
+  return { usdPer, xau: finitePositive(table.xau) ? table.xau : undefined };
+}
+
 export class MarketPriceService {
+  private readonly days = new Map<string, Record<string, number>>();
   private snapshot?: MarketSnapshot;
   private fetchedAt = 0;
   private inflight?: Promise<MarketSnapshot>;
@@ -92,6 +113,24 @@ export class MarketPriceService {
     }
   }
 
+  /** Today's prices with the exchange rates of a past day (YYYY-MM-DD); without `ratesDate` when that day is not known. */
+  async getOn(day: string): Promise<MarketSnapshot> {
+    const snap = await this.get();
+    if (day >= new Date(this.now()).toISOString().slice(0, 10)) return snap;
+    let usdPer = this.days.get(day);
+    for (const url of usdPer ? [] : fawazOn(day)) {
+      try {
+        usdPer = readFawaz(await getJson(this.fetchFn, url)).usdPer;
+        if (this.days.size >= MAX_DAYS_KEPT) this.days.delete(this.days.keys().next().value!);
+        this.days.set(day, usdPer);
+        break;
+      } catch {
+        /* the next source */
+      }
+    }
+    return usdPer ? { ...snap, usdPer, ratesDate: day } : snap;
+  }
+
   private async refresh(): Promise<MarketSnapshot> {
     const fx = await this.fetchFx();
     const gold = await this.fetchGold(fx.fawazXau);
@@ -115,20 +154,8 @@ export class MarketPriceService {
     let lastError: unknown;
     for (const url of FAWAZ) {
       try {
-        const data = await getJson(this.fetchFn, url);
-        const table = data?.usd as Record<string, unknown> | undefined;
-        if (!table) throw new Error('no table');
-        const usdPer: Record<string, number> = { USD: 1 };
-        for (const code of MARKET_CURRENCIES) {
-          const v = table[code.toLowerCase()];
-          if (finitePositive(v)) usdPer[code] = v;
-        }
-        if (!usdPer.EGP && !usdPer.EUR) throw new Error('table looks empty');
-        return {
-          usdPer,
-          source: 'currency-api',
-          fawazXau: finitePositive(table.xau) ? (table.xau as number) : undefined,
-        };
+        const { usdPer, xau } = readFawaz(await getJson(this.fetchFn, url));
+        return { usdPer, source: 'currency-api', fawazXau: xau };
       } catch (e) {
         lastError = e;
       }
