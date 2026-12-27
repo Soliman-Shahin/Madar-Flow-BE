@@ -6,7 +6,7 @@ import { planService } from '../services/plan.service';
 import { Plan } from '../models';
 import { PlanSlug } from '../types/plan.types';
 import { assetLimitFor } from '../services/asset-limit';
-import { MarketPriceService } from '../services/market-price.service';
+import { MarketPriceService, marketPriceService } from '../services/market-price.service';
 
 const app = configureExpressApp();
 const PASSWORD = 'Testing-Password-42!';
@@ -181,5 +181,35 @@ describe('market prices', () => {
     const calls = fetchFn.mock.calls.length;
     await svc.get();
     expect(fetchFn.mock.calls.length).toBe(calls);
+  });
+
+  it('gives the exchange rates of a past day, and says so only when it has them', async () => {
+    const fetchFn = jest.fn(async (url: string) => {
+      if (url.includes('gold-api')) return ok({ price: 3000 });
+      if (url.includes('2026-12-10')) return ok({ usd: { egp: 47 } });
+      if (url.includes('2020-01-01')) throw new Error('unknown day');
+      return ok(fx);
+    });
+    const svc = new MarketPriceService(fetchFn as any, () => Date.parse('2026-12-27T10:00:00Z'));
+    const past = await svc.getOn('2026-12-10');
+    expect([past.usdPer.EGP, past.ratesDate]).toEqual([47, '2026-12-10']);
+    const calls = fetchFn.mock.calls.length;
+    await svc.getOn('2026-12-10');
+    expect(fetchFn.mock.calls.length).toBe(calls);
+    for (const day of ['2026-12-27', '2026-12-28', '2020-01-01']) {
+      const now = await svc.getOn(day);
+      expect([now.usdPer.EGP, now.ratesDate]).toEqual([50, undefined]);
+    }
+    // the past day never becomes today's price
+    expect((await svc.get()).usdPer.EGP).toBe(50);
+  });
+
+  it('takes only a real date', async () => {
+    const t = await signup(`vault-date-${Date.now()}@test.dev`);
+    const get = (date: string) => request(app).get('/v1/vault/prices').query({ date }).set(auth(t));
+    for (const bad of ['latest', '2026-13-01', '2026-12-10/../../x']) expect((await get(bad)).status).toBe(400);
+    const on = jest.spyOn(marketPriceService, 'getOn').mockResolvedValue({ ratesDate: '2026-12-10' } as any);
+    expect((await get('2026-12-10')).body.data.ratesDate).toBe('2026-12-10');
+    on.mockRestore();
   });
 });

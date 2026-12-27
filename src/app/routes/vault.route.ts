@@ -147,9 +147,13 @@ router.get('/usage', async (req: Request, res: Response) => {
 });
 
 // GET /v1/vault/prices — gold and exchange rates (indicative, free sources).
-router.get('/prices', async (_req: Request, res: Response) => {
+// ?date=YYYY-MM-DD: the exchange rates of that day, for a payment made then.
+router.get('/prices', async (req: Request, res: Response) => {
+  const date = z.iso.date().optional().safeParse(req.query.date);
+  if (!date.success) return sendError(res, 'Invalid date', 400, 'VALIDATION_ERROR');
   try {
-    return sendSuccess(res, await marketPriceService.get(), 'Prices');
+    const prices = date.data ? marketPriceService.getOn(date.data) : marketPriceService.get();
+    return sendSuccess(res, await prices, 'Prices');
   } catch (e) {
     logger.warn('market prices unavailable', { message: (e as Error)?.message });
     return sendError(res, 'Prices are not available right now', 503, 'PRICES_UNAVAILABLE');
