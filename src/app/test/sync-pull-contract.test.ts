@@ -139,6 +139,7 @@ describe('sync pull contract', () => {
     const a = await signedInUser('a');
     expect((await pull(a.token, '?lastSyncTime=yesterday')).status).toBe(400);
     expect((await pull(a.token, '?entityType=salary')).status).toBe(400);
+    expect((await pull(a.token, '?limit=500')).status).toBe(200); // the app's page size
     expect((await pull(a.token, '?limit=1000')).status).toBe(400);
   });
 });
