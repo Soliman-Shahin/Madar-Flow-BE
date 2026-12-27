@@ -182,6 +182,16 @@ export class AccountDeletionService {
     await this.purge(user._id as Types.ObjectId, ipAddress, 'web');
   }
 
+  /** Finishes deletions that stopped half way. The owner cannot retry: the account is closed. */
+  static async finishPending(): Promise<number> {
+    const pending = await User.find({ purgeStartedAt: { $ne: null } })
+      .select('_id')
+      .lean();
+    for (const user of pending)
+      await this.purge(user._id as Types.ObjectId, undefined, 'app');
+    return pending.length;
+  }
+
   private static async purge(
     userId: Types.ObjectId,
     ipAddress: string | undefined,
@@ -193,7 +203,14 @@ export class AccountDeletionService {
     // partial failure can never leave the account usable.
     await User.updateOne(
       { _id: userId },
-      { $set: { _isDeleted: true, isActive: false, sessions: [] } }
+      {
+        $set: {
+          _isDeleted: true,
+          isActive: false,
+          sessions: [],
+          purgeStartedAt: new Date(),
+        },
+      }
     );
 
     try {
@@ -243,7 +260,7 @@ export class AccountDeletionService {
         { userId: id }
       );
       throw new AccountDeletionError(
-        'Account deletion could not be completed. Please try again later.',
+        'Your account is closed. The rest of your data will be removed automatically.',
         500,
         'DELETION_INCOMPLETE'
       );
