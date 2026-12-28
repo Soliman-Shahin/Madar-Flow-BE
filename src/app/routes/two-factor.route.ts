@@ -96,7 +96,9 @@ router.post('/verify', loginRateLimiter, async (req: Request, res: Response) => 
         user,
         challenge.method,
         clientPlatform(req),
-        describeDevice(req)
+        describeDevice(req),
+        undefined,
+        req.body?.installId
       );
     const cookieAuth = asksForCookieTransport(req);
     if (cookieAuth) setRefreshCookie(req, res, refreshToken);

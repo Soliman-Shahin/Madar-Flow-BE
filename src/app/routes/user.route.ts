@@ -580,7 +580,9 @@ router.post('/auth/google/native', loginRateLimiter, async (req: Request, res: R
         user,
         'google_native',
         platform,
-        describeDevice(req)
+        describeDevice(req),
+        undefined,
+        req.body?.installId
       );
 
     const rawUser = (user as any).toJSON ? (user as any).toJSON() : user;

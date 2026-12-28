@@ -57,7 +57,8 @@ export class UserService {
       | 'biometric',
     platform: 'web' | 'android' | 'ios' = 'web',
     device?: string,
-    biometricDeviceId?: string
+    biometricDeviceId?: string,
+    installId?: unknown
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const refreshToken = await this.generateRefreshToken();
     const sessionId = await this.addRefreshToken(
@@ -81,6 +82,8 @@ export class UserService {
     const occurredAt = new Date().toISOString();
 
     try {
+      if (await this.rememberDevice(user._id, installId))
+        return { accessToken, refreshToken };
       await NotificationService.dispatchUserEvent({
         userId: user._id.toString(),
         event: 'security.new_login',
@@ -97,6 +100,26 @@ export class UserService {
     }
 
     return { accessToken, refreshToken };
+  }
+
+  /**
+   * Keeps the install that just signed in, and says whether it was already
+   * known. The id is a random secret only that install holds: a device name can
+   * be copied by anyone who has the password. Without one it is never known.
+   */
+  static async rememberDevice(
+    userId: UserDocument['_id'],
+    installId: unknown
+  ): Promise<boolean> {
+    if (typeof installId !== 'string' || !/^[a-zA-Z0-9-]{32,64}$/.test(installId))
+      return false;
+    const hash = hashToken(installId);
+    const added = await User.updateOne(
+      { _id: userId, knownDevices: { $ne: hash } },
+      // the oldest go first
+      { $push: { knownDevices: { $each: [hash], $slice: -10 } } }
+    );
+    return added.matchedCount === 0;
   }
 
   /**

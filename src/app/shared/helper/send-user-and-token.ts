@@ -20,7 +20,8 @@ const sendUserAndTokens = async (
     authenticationMethod,
     req ? clientPlatform(req) : 'web',
     req ? describeDevice(req) : undefined,
-    biometricDeviceId
+    biometricDeviceId,
+    req?.body?.installId
   );
   const userResponse = {
     user: omit(user.toJSON(), ['password', 'sessions']),
