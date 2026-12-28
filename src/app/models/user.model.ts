@@ -142,6 +142,8 @@ interface UserDocument extends Document {
   /** Opens the backups this person keeps in their own Google Drive. */
   backupKey?: string;
   twoFactorEnabled?: boolean;
+  /** Hashes of the secret each app install sends at sign-in; a new one is announced. */
+  knownDevices?: string[];
   /** Secrets are encrypted and recovery codes hashed; never selected by default. */
   twoFactor?: {
     secret?: string;
@@ -263,6 +265,7 @@ const UserSchema = new Schema<UserDocument>(
       },
     ],
     backupKey: { type: String, select: false },
+    knownDevices: { type: [String], select: false, default: undefined },
     twoFactorEnabled: { type: Boolean, default: false },
     twoFactor: {
       type: {

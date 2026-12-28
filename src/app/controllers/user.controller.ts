@@ -116,6 +116,7 @@ const signUp = async (req: CustomRequest, res: Response) => {
       describeDevice(req)
     );
     const accessToken = await UserService.generateAccessToken(user, sessionId);
+    await UserService.rememberDevice(user._id, req.body?.installId);
 
     const cookieAuth = asksForCookieTransport(req);
     if (cookieAuth) setRefreshCookie(req, res, refreshToken);
@@ -194,7 +195,9 @@ const login = async (req: CustomRequest, res: Response) => {
         user,
         'password',
         requestPlatform(req),
-        describeDevice(req)
+        describeDevice(req),
+        undefined,
+        req.body?.installId
       );
 
     const cookieAuth = asksForCookieTransport(req);

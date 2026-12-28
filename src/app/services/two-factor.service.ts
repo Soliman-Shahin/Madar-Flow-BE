@@ -254,7 +254,8 @@ export class TwoFactorService {
   static async forgetDevices(userId: UserId): Promise<void> {
     await User.updateOne(
       { _id: userId },
-      { $unset: { 'twoFactor.trustedDevices': 1 } }
+      // signing other devices out also means announcing them when they return
+      { $unset: { 'twoFactor.trustedDevices': 1, knownDevices: 1 } }
     );
   }
 

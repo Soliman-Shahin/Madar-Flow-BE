@@ -8,6 +8,7 @@ import { User } from '../models/user.model';
 import { Notification } from '../models/notification.model';
 import { UserNotification } from '../models/user-notification.model';
 import { UserService } from '../services/user.service';
+import { TwoFactorService } from '../services/two-factor.service';
 import { NotificationService } from '../services/notification.service';
 import { PushDeliveryService } from '../services/push-delivery.service';
 import { initializeSocketService } from '../services/socket.service';
@@ -225,6 +226,37 @@ describe('security.new_login session boundary', () => {
       });
     expect(second.status).toBe(200);
     expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces an install once, and again after other devices are signed out', async () => {
+    const user = await account('known-install-alert@example.test');
+    const installId = crypto.randomUUID();
+    const signIn = (id?: string) =>
+      request(app)
+        .post('/v1/user/login')
+        .send({
+          data: encryptCryptoJS({
+            email: user.email,
+            password: 'Testing-Password-42!',
+            ...(id ? { installId: id } : {}),
+          }),
+        });
+
+    expect((await signIn(installId)).status).toBe(200);
+    await signIn(installId);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    // another install, and a client that sends none, are announced
+    await signIn(crypto.randomUUID());
+    await signIn();
+    await signIn('short');
+    expect(dispatch).toHaveBeenCalledTimes(4);
+
+    await TwoFactorService.forgetDevices(user._id);
+    await signIn(installId);
+    expect(dispatch).toHaveBeenCalledTimes(5);
+    expect((await User.findById(user._id))!.toJSON()).not.toHaveProperty(
+      'knownDevices'
+    );
   });
 
   it('passes only the selected authentication method to the shared boundary', async () => {
