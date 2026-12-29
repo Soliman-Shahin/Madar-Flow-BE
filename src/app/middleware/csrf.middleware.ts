@@ -106,6 +106,8 @@ export const conditionalCsrfProtection = (
     '/v1/user/2fa/verify',
     // Email sign-up returns tokens in the body (no session cookie), like login.
     '/v1/user/signup',
+    '/v1/user/signup/verify',
+    '/v1/user/signup/resend',
     '/v1/user/verify-otp',
     '/v1/user/resend-otp',
     '/v1/user/password/forgot',

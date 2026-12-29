@@ -19,3 +19,4 @@ export * from './asset.model';
 export * from './account.model';
 export * from './transfer.model';
 export * from './budget.model';
+export * from './pending-signup.model';
