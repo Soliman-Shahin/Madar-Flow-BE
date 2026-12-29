@@ -50,6 +50,20 @@ const expired = () =>
     'EMAIL_CODE_EXPIRED'
   );
 
+/** One IPv6 customer holds a whole /64, so that is one requester. */
+function network(ip: string): string {
+  const mapped = /^::ffff:([\d.]+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const gap = tail === undefined ? 0 : 8 - left.length - right.length;
+  return [...left, ...Array<string>(Math.max(0, gap)).fill('0'), ...right]
+    .slice(0, 4)
+    .join(':');
+}
+
 /** Takes one place atomically, so parallel requests cannot pass the cap together. */
 async function take(key: string, max: number) {
   const row = await SignupQuota.findOneAndUpdate(
@@ -72,7 +86,8 @@ export class PendingSignupService {
     requester: string
   ): Promise<string> {
     const address = normalizeEmail(email);
-    await take(`${address}|${requester}`, MAX_PER_REQUESTER);
+    const requesterKey = `${address}|${network(requester)}`;
+    await take(requesterKey, MAX_PER_REQUESTER);
     await take(address, MAX_PER_ADDRESS);
 
     const token = crypto.randomBytes(32).toString('hex');
@@ -81,6 +96,7 @@ export class PendingSignupService {
       tokenHash: hash(token),
       email: address,
       passwordHash,
+      requesterKey,
       profile,
       codeHash: hash(code),
       codeExpiresAt: inMinutes(CODE_MINUTES),
@@ -97,15 +113,26 @@ export class PendingSignupService {
   }
 
   static async resend(token: string): Promise<void> {
+    const eligible = () => ({
+      tokenHash: hash(token),
+      expiresAt: { $gt: new Date() },
+      sends: { $lt: MAX_SENDS },
+      attempts: { $lt: MAX_ATTEMPTS },
+      sentAt: { $lte: new Date(Date.now() - RESEND_AFTER_SECONDS * 1000) },
+    });
+    const found = await PendingSignup.findOne(eligible()).lean();
+    if (!found) {
+      if (!(await PendingSignup.exists({ tokenHash: hash(token) })))
+        throw expired();
+      throw tooMany();
+    }
+    // charged to whoever started it, before the old code is replaced
+    await take(found.requesterKey, MAX_PER_REQUESTER);
+    await take(found.email, MAX_PER_ADDRESS);
+
     const code = newCode();
     const pending = await PendingSignup.findOneAndUpdate(
-      {
-        tokenHash: hash(token),
-        expiresAt: { $gt: new Date() },
-        sends: { $lt: MAX_SENDS },
-        attempts: { $lt: MAX_ATTEMPTS },
-        sentAt: { $lte: new Date(Date.now() - RESEND_AFTER_SECONDS * 1000) },
-      },
+      eligible(),
       {
         $set: {
           codeHash: hash(code),
@@ -116,12 +143,7 @@ export class PendingSignupService {
       },
       { new: true }
     );
-    if (!pending) {
-      if (!(await PendingSignup.exists({ tokenHash: hash(token) })))
-        throw expired();
-      throw tooMany();
-    }
-    await take(pending.email, MAX_PER_ADDRESS);
+    if (!pending) throw tooMany();
     try {
       await MailService.sendSignupCode(pending.email, code);
     } catch {

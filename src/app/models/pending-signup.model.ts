@@ -5,6 +5,7 @@ export interface PendingSignupDocument extends Document {
   tokenHash: string;
   email: string;
   passwordHash: string;
+  requesterKey: string;
   profile: Record<string, unknown>;
   codeHash: string;
   codeExpiresAt: Date;
@@ -19,6 +20,7 @@ const schema = new Schema<PendingSignupDocument>(
     tokenHash: { type: String, required: true, unique: true },
     email: { type: String, required: true, index: true },
     passwordHash: { type: String, required: true },
+    requesterKey: { type: String, required: true },
     profile: { type: Schema.Types.Mixed, default: {} },
     codeHash: { type: String, required: true },
     codeExpiresAt: { type: Date, required: true },

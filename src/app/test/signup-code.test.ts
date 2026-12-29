@@ -139,4 +139,28 @@ describe('sign-up with an e-mail code', () => {
     expect((await post('/signup', account)).status).toBe(503);
     expect(await PendingSignup.countDocuments()).toBe(0);
   });
+
+  it('charges resends to whoever started, and keeps the old code when refused', async () => {
+    const mine: string[] = [];
+    for (const host of ['1', '2', '3', '4', '5'])
+      mine.push(
+        (await post('/signup', account, `2001:db8:1:2::${host}`)).body.data
+          .signupToken
+      );
+    await PendingSignup.updateMany({}, { sentAt: new Date(0) });
+    const before = codes.at(-1)!;
+    // another network asking does not make it another requester
+    const res = await post('/signup/resend', { signupToken: mine[4] });
+    expect(res.status).toBe(429);
+    expect(codes).toHaveLength(5);
+    expect((await post('/signup', account, '2001:db8:1:2:9::9')).status).toBe(
+      429
+    );
+    expect((await post('/signup', account)).status).toBe(200);
+    const ok = await post('/signup/verify', {
+      signupToken: mine[4],
+      code: before,
+    });
+    expect(ok.status).toBe(200);
+  });
 });
