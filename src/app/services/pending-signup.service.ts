@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { PendingSignup } from '../models/pending-signup.model';
+import { PendingSignup, SignupQuota } from '../models/pending-signup.model';
 import { normalizeEmail } from '../shared/email';
 import { MailService } from './mail.service';
 
@@ -12,7 +12,9 @@ const CODE_MINUTES = 15;
 const KEPT_MINUTES = 60;
 const MAX_ATTEMPTS = 5;
 const MAX_SENDS = 3;
-const MAX_PER_EMAIL = 5; // per hour, so an address cannot be flooded
+// per hour. One requester cannot use up the address owner's share; the second caps the mailbox.
+const MAX_PER_REQUESTER = 5;
+const MAX_PER_ADDRESS = 15;
 
 const hash = (value: string) =>
   crypto.createHash('sha256').update(value).digest('hex');
@@ -48,18 +50,45 @@ const expired = () =>
     'EMAIL_CODE_EXPIRED'
   );
 
+/** One IPv6 customer holds a whole /64, so that is one requester. */
+function network(ip: string): string {
+  const mapped = /^::ffff:([\d.]+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const gap = tail === undefined ? 0 : 8 - left.length - right.length;
+  return [...left, ...Array<string>(Math.max(0, gap)).fill('0'), ...right]
+    .slice(0, 4)
+    .join(':');
+}
+
+/** Takes one place atomically, so parallel requests cannot pass the cap together. */
+async function take(key: string, max: number) {
+  const row = await SignupQuota.findOneAndUpdate(
+    { _id: hash(key) },
+    {
+      $inc: { count: 1 },
+      $setOnInsert: { expiresAt: inMinutes(KEPT_MINUTES) },
+    },
+    { upsert: true, new: true }
+  );
+  if (row.count > max) throw tooMany();
+}
+
 export class PendingSignupService {
   /** Returns the secret that only the device which asked holds. */
   static async start(
     email: string,
     passwordHash: string,
-    profile: Record<string, unknown>
+    profile: Record<string, unknown>,
+    requester: string
   ): Promise<string> {
     const address = normalizeEmail(email);
-    if (
-      (await PendingSignup.countDocuments({ email: address })) >= MAX_PER_EMAIL
-    )
-      throw tooMany();
+    const requesterKey = `${address}|${network(requester)}`;
+    await take(requesterKey, MAX_PER_REQUESTER);
+    await take(address, MAX_PER_ADDRESS);
 
     const token = crypto.randomBytes(32).toString('hex');
     const code = newCode();
@@ -67,6 +96,7 @@ export class PendingSignupService {
       tokenHash: hash(token),
       email: address,
       passwordHash,
+      requesterKey,
       profile,
       codeHash: hash(code),
       codeExpiresAt: inMinutes(CODE_MINUTES),
@@ -83,15 +113,26 @@ export class PendingSignupService {
   }
 
   static async resend(token: string): Promise<void> {
+    const eligible = () => ({
+      tokenHash: hash(token),
+      expiresAt: { $gt: new Date() },
+      sends: { $lt: MAX_SENDS },
+      attempts: { $lt: MAX_ATTEMPTS },
+      sentAt: { $lte: new Date(Date.now() - RESEND_AFTER_SECONDS * 1000) },
+    });
+    const found = await PendingSignup.findOne(eligible()).lean();
+    if (!found) {
+      if (!(await PendingSignup.exists({ tokenHash: hash(token) })))
+        throw expired();
+      throw tooMany();
+    }
+    // charged to whoever started it, before the old code is replaced
+    await take(found.requesterKey, MAX_PER_REQUESTER);
+    await take(found.email, MAX_PER_ADDRESS);
+
     const code = newCode();
     const pending = await PendingSignup.findOneAndUpdate(
-      {
-        tokenHash: hash(token),
-        expiresAt: { $gt: new Date() },
-        sends: { $lt: MAX_SENDS },
-        attempts: { $lt: MAX_ATTEMPTS },
-        sentAt: { $lte: new Date(Date.now() - RESEND_AFTER_SECONDS * 1000) },
-      },
+      eligible(),
       {
         $set: {
           codeHash: hash(code),
@@ -102,11 +143,7 @@ export class PendingSignupService {
       },
       { new: true }
     );
-    if (!pending) {
-      if (!(await PendingSignup.exists({ tokenHash: hash(token) })))
-        throw expired();
-      throw tooMany();
-    }
+    if (!pending) throw tooMany();
     try {
       await MailService.sendSignupCode(pending.email, code);
     } catch {

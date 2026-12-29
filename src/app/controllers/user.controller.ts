@@ -196,7 +196,8 @@ const signUp = async (req: CustomRequest, res: Response) => {
       const signupToken = await PendingSignupService.start(
         email,
         hashedPassword,
-        profile
+        profile,
+        req.ip || 'unknown'
       );
       return sendSuccess(
         res,
