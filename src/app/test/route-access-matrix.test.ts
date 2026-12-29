@@ -29,6 +29,8 @@ const ACCESS = {
     'GET /v1/health/ready',
     'GET /v1/health/live',
     'POST /v1/user/signup',
+    'POST /v1/user/signup/verify',
+    'POST /v1/user/signup/resend',
     'POST /v1/user/login',
     'POST /v1/user/2fa/verify',
     'POST /v1/user/refresh-token',

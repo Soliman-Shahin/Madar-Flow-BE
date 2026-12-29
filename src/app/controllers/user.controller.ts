@@ -14,6 +14,11 @@ import {
 import { User } from '../models';
 import { looksLikeImage } from '../utils/avatar.util';
 import { createStarterCategories } from '../services/starter-categories';
+import {
+  emailCodeRequired,
+  PendingSignupService,
+  RESEND_AFTER_SECONDS,
+} from '../services/pending-signup.service';
 import { declaredDevice, describeDevice } from '../utils/device.util';
 import bcrypt from 'bcryptjs';
 import { validatePassword } from '../services/password-validation.service';
@@ -69,6 +74,97 @@ const requestPlatform = (req: CustomRequest): 'web' | 'android' | 'ios' => {
   return value === 'android' || value === 'ios' ? value : 'web';
 };
 
+/** Starter data and the first session of an account that was just created. */
+async function startNewAccount(req: CustomRequest, res: Response, user: any) {
+  logger.info('New user registered', {
+    userId: user._id.toString(),
+    email: user.email,
+  });
+
+  // Uncategorized (fallback) + Income, so the account is usable at once
+  await createStarterCategories(user._id);
+
+  const refreshToken = await UserService.generateRefreshToken();
+  const sessionId = await UserService.addRefreshToken(
+    user,
+    refreshToken,
+    requestPlatform(req),
+    describeDevice(req)
+  );
+  const accessToken = await UserService.generateAccessToken(user, sessionId);
+  await UserService.rememberDevice(user._id, req.body?.installId);
+
+  const cookieAuth = asksForCookieTransport(req);
+  if (cookieAuth) setRefreshCookie(req, res, refreshToken);
+
+  // Also return tokens in headers for native and legacy client compatibility.
+  res.setHeader('access-token', accessToken);
+  if (!cookieAuth) res.setHeader('refresh-token', refreshToken);
+
+  sendSuccess(
+    res,
+    {
+      user: publicAuthUser(user),
+      accessToken,
+      ...(!cookieAuth ? { refreshToken } : {}),
+    },
+    'Signup successful'
+  );
+}
+
+// POST /signup/verify
+const verifySignUp = async (req: CustomRequest, res: Response) => {
+  try {
+    const { signupToken, code } = req.body || {};
+    if (
+      typeof signupToken !== 'string' ||
+      typeof code !== 'string' ||
+      !/^\d{6}$/.test(code)
+    )
+      return sendError(res, 'Wrong code', 400, 'EMAIL_CODE_INVALID');
+    const pending = await PendingSignupService.confirm(signupToken, code);
+    const user = await UserService.createUser(
+      pending.email,
+      pending.passwordHash,
+      { ...pending.profile, emailVerified: true, emailProvenAt: new Date() }
+    );
+    await startNewAccount(req, res, user);
+  } catch (error: unknown) {
+    signUpError(res, error);
+  }
+};
+
+// POST /signup/resend
+const resendSignUpCode = async (req: CustomRequest, res: Response) => {
+  try {
+    const { signupToken } = req.body || {};
+    if (typeof signupToken !== 'string')
+      return sendError(res, 'Sign up again', 400, 'EMAIL_CODE_EXPIRED');
+    await PendingSignupService.resend(signupToken);
+    sendSuccess(
+      res,
+      { resendAfterSeconds: RESEND_AFTER_SECONDS },
+      'A new code was sent'
+    );
+  } catch (error: unknown) {
+    signUpError(res, error);
+  }
+};
+
+const signUpError = (res: Response, error: unknown) => {
+  // A concurrent signup can still hit the unique index; never leak it.
+  if ((error as any)?.code === 11000)
+    return sendError(res, 'Email already used', 409, 'CONFLICT');
+  const err = error as ErrorWithContext;
+  if (!err.statusCode) logger.error('Signup failed');
+  sendError(
+    res,
+    err.statusCode ? err.message : 'Signup failed',
+    err.statusCode || 500,
+    (err as any).code
+  );
+};
+
 // POST /signup
 const signUp = async (req: CustomRequest, res: Response) => {
   try {
@@ -94,46 +190,27 @@ const signUp = async (req: CustomRequest, res: Response) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
+    const profile = { ...consentFields(), ...(username ? { username } : {}) };
 
-    // Create user
-    const user = await UserService.createUser(email, hashedPassword, {
-      ...consentFields(),
-      ...(username ? { username } : {}),
-    });
+    if (emailCodeRequired()) {
+      const signupToken = await PendingSignupService.start(
+        email,
+        hashedPassword,
+        profile
+      );
+      return sendSuccess(
+        res,
+        {
+          emailCodeRequired: true,
+          signupToken,
+          resendAfterSeconds: RESEND_AFTER_SECONDS,
+        },
+        'A code was sent to your e-mail'
+      );
+    }
 
-    // Log user creation
-    logger.info('New user registered', { userId: user._id.toString(), email });
-
-    // Uncategorized (fallback) + Income, so the account is usable at once
-    await createStarterCategories(user._id);
-
-    // Generate tokens
-    const refreshToken = await UserService.generateRefreshToken();
-    const sessionId = await UserService.addRefreshToken(
-      user,
-      refreshToken,
-      requestPlatform(req),
-      describeDevice(req)
-    );
-    const accessToken = await UserService.generateAccessToken(user, sessionId);
-    await UserService.rememberDevice(user._id, req.body?.installId);
-
-    const cookieAuth = asksForCookieTransport(req);
-    if (cookieAuth) setRefreshCookie(req, res, refreshToken);
-
-    // Also return tokens in headers for native and legacy client compatibility.
-    res.setHeader('access-token', accessToken);
-    if (!cookieAuth) res.setHeader('refresh-token', refreshToken);
-
-    sendSuccess(
-      res,
-      {
-        user: publicAuthUser(user),
-        accessToken,
-        ...(!cookieAuth ? { refreshToken } : {}),
-      },
-      'Signup successful'
-    );
+    const user = await UserService.createUser(email, hashedPassword, profile);
+    await startNewAccount(req, res, user);
   } catch (error: unknown) {
     const context = {
       ip: req.ip || req.socket.remoteAddress,
@@ -444,6 +521,8 @@ const resetPassword = async (req: CustomRequest, res: Response) => {
 export {
   login,
   signUp,
+  verifySignUp,
+  resendSignUpCode,
   userAccessToken,
   refreshToken,
   logout,

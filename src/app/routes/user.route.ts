@@ -12,6 +12,8 @@ import { describeDevice } from '../utils/device.util';
 import {
   login,
   signUp,
+  verifySignUp,
+  resendSignUpCode,
   userAccessToken,
   refreshToken,
   logout,
@@ -150,6 +152,9 @@ router.post(
   validateRequestWithZod(signUpSchema),
   signUp
 );
+// Only used when EMAIL_VERIFICATION_REQUIRED=true: sign-up then answers with a signupToken.
+router.post('/signup/verify', strictAuthRateLimiter, verifySignUp);
+router.post('/signup/resend', strictAuthRateLimiter, resendSignUpCode);
 
 /**
  * @swagger

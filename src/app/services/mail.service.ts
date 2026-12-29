@@ -110,6 +110,32 @@ export class MailService {
     }
   }
 
+  static async sendSignupCode(email: string, code: string): Promise<void> {
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.RESEND_FROM_EMAIL;
+    if (!apiKey || !from) throw new Error('Sign-up mail is not configured');
+    const response = await fetch('https://api.resend.com/emails', {
+      signal: AbortSignal.timeout(8000),
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        reply_to: BRAND.supportEmail,
+        to: [email],
+        subject: `${code} is your ${BRAND.productName} code`,
+        html: `<p><strong>${BRAND.productName}</strong></p><p>Your code to finish creating your account:</p><p style="font-size:28px;letter-spacing:6px"><strong>${code}</strong></p><p>It expires in 15 minutes. If you did not ask for it, ignore this e-mail: no account is created.</p><hr><p dir="rtl">رمز إنشاء حسابك: <strong>${code}</strong>. صالح لمدة 15 دقيقة. إذا لم تطلبه، تجاهل الرسالة ولن يتم إنشاء أي حساب.</p>`,
+        text: `${BRAND.productName}\n\nYour code: ${code}\n\nIt expires in 15 minutes. If you did not ask for it, ignore this e-mail: no account is created.`,
+      }),
+    });
+    if (!response.ok) {
+      logger.error('Sign-up code delivery failed');
+      throw new Error('Sign-up mail delivery failed');
+    }
+  }
+
   static async sendPasswordReset(email: string, token: string): Promise<void> {
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.RESEND_FROM_EMAIL;
