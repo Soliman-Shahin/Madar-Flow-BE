@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { PendingSignup } from '../models/pending-signup.model';
+import { PendingSignup, SignupQuota } from '../models/pending-signup.model';
 import { normalizeEmail } from '../shared/email';
 import { MailService } from './mail.service';
 
@@ -12,7 +12,9 @@ const CODE_MINUTES = 15;
 const KEPT_MINUTES = 60;
 const MAX_ATTEMPTS = 5;
 const MAX_SENDS = 3;
-const MAX_PER_EMAIL = 5; // per hour, so an address cannot be flooded
+// per hour. One requester cannot use up the address owner's share; the second caps the mailbox.
+const MAX_PER_REQUESTER = 5;
+const MAX_PER_ADDRESS = 15;
 
 const hash = (value: string) =>
   crypto.createHash('sha256').update(value).digest('hex');
@@ -48,18 +50,30 @@ const expired = () =>
     'EMAIL_CODE_EXPIRED'
   );
 
+/** Takes one place atomically, so parallel requests cannot pass the cap together. */
+async function take(key: string, max: number) {
+  const row = await SignupQuota.findOneAndUpdate(
+    { _id: hash(key) },
+    {
+      $inc: { count: 1 },
+      $setOnInsert: { expiresAt: inMinutes(KEPT_MINUTES) },
+    },
+    { upsert: true, new: true }
+  );
+  if (row.count > max) throw tooMany();
+}
+
 export class PendingSignupService {
   /** Returns the secret that only the device which asked holds. */
   static async start(
     email: string,
     passwordHash: string,
-    profile: Record<string, unknown>
+    profile: Record<string, unknown>,
+    requester: string
   ): Promise<string> {
     const address = normalizeEmail(email);
-    if (
-      (await PendingSignup.countDocuments({ email: address })) >= MAX_PER_EMAIL
-    )
-      throw tooMany();
+    await take(`${address}|${requester}`, MAX_PER_REQUESTER);
+    await take(address, MAX_PER_ADDRESS);
 
     const token = crypto.randomBytes(32).toString('hex');
     const code = newCode();
@@ -107,6 +121,7 @@ export class PendingSignupService {
         throw expired();
       throw tooMany();
     }
+    await take(pending.email, MAX_PER_ADDRESS);
     try {
       await MailService.sendSignupCode(pending.email, code);
     } catch {

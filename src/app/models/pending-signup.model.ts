@@ -36,3 +36,15 @@ export const PendingSignup = model<PendingSignupDocument>(
   'PendingSignup',
   schema
 );
+
+/** Mails asked for in the last hour; `_id` is a hash of the address, alone or with the requester. */
+const quota = new Schema<{ _id: string; count: number; expiresAt: Date }>(
+  {
+    _id: { type: String, required: true },
+    count: { type: Number, default: 0 },
+    expiresAt: { type: Date, required: true },
+  },
+  { collection: 'signup_quotas' }
+);
+quota.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const SignupQuota = model('SignupQuota', quota);

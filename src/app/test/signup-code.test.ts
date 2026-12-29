@@ -22,10 +22,14 @@ const account = {
   privacyVersion: CONSENT_VERSIONS.privacy,
 };
 let ip = 0;
-const post = (path: string, body: Record<string, unknown>) =>
+const post = (
+  path: string,
+  body: Record<string, unknown>,
+  from = `10.1.0.${++ip}`
+) =>
   request(app)
     .post(`/v1/user${path}`)
-    .set('X-Forwarded-For', `10.1.0.${++ip}`)
+    .set('X-Forwarded-For', from)
     .send({ data: encryptCryptoJS(body) });
 
 let codes: string[];
@@ -103,13 +107,25 @@ describe('sign-up with an e-mail code', () => {
     expect(await User.countDocuments()).toBe(0);
   });
 
-  it('waits before another code and limits codes per address', async () => {
+  it('waits before another code', async () => {
     const signupToken = await begin();
     expect((await post('/signup/resend', { signupToken })).status).toBe(429);
     await PendingSignup.updateMany({}, { sentAt: new Date(0) });
     expect((await post('/signup/resend', { signupToken })).status).toBe(200);
-    for (let i = 0; i < 4; i++) await begin();
-    expect((await post('/signup', account)).status).toBe(429);
+  });
+
+  it('caps one requester without shutting the owner out, and caps the mailbox', async () => {
+    const stranger = await Promise.all(
+      Array.from({ length: 9 }, () => post('/signup', account, '10.2.0.1'))
+    );
+    expect(stranger.filter((r) => r.status === 200)).toHaveLength(5);
+    expect((await post('/signup', account)).status).toBe(200);
+
+    // one at a time: the sign-in guard also limits parallel requests for one address
+    const others = [];
+    for (let i = 0; i < 12; i++) others.push(await post('/signup', account));
+    expect(others.filter((r) => r.status === 200)).toHaveLength(9);
+    expect(codes).toHaveLength(15);
   });
 
   it('refuses an expired code and keeps nothing when mail fails', async () => {
